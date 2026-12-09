@@ -1,0 +1,34 @@
+import { NextRequest, NextResponse } from "next/server";
+import { claimJob, completeJob } from "@/lib/jobs/queue";
+
+const WORKER_ID = "slipdesk-worker";
+
+export async function GET(req: NextRequest) {
+  const secret = req.headers.get("x-cron-secret");
+  if (!secret || secret !== process.env.CRON_SECRET) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const job = await claimJob(WORKER_ID);
+
+  if (!job) {
+    return NextResponse.json({ status: "idle" });
+  }
+
+  console.log("[jobs/worker] claimed", {
+    id: job.id,
+    type: job.type,
+    company_id: job.company_id,
+    attempts: job.attempts,
+  });
+
+  if (job.type === "test_job") {
+    await completeJob(job.id);
+    return NextResponse.json({
+      status: "completed",
+      job: { ...job, status: "completed" },
+    });
+  }
+
+  return NextResponse.json({ status: "claimed", job });
+}
