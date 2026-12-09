@@ -3,7 +3,7 @@ import { claimJob, completeJob } from "@/lib/jobs/queue";
 
 const WORKER_ID = "slipdesk-worker";
 
-export async function GET(req: NextRequest) {
+async function runWorker(req: NextRequest) {
   const secret = req.headers.get("x-cron-secret");
   if (!secret || secret !== process.env.CRON_SECRET) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -31,4 +31,13 @@ export async function GET(req: NextRequest) {
   }
 
   return NextResponse.json({ status: "claimed", job });
+}
+
+export async function GET(req: NextRequest) {
+  return runWorker(req);
+}
+
+/** Used by pg_cron + pg_net (migration 0032). */
+export async function POST(req: NextRequest) {
+  return runWorker(req);
 }
