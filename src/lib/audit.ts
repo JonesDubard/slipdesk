@@ -24,6 +24,7 @@ export type AuditAction =
   | "payroll.reopen"
   | "payroll.release"
   | "payroll.paid"
+  | "payroll.export_disbursement_csv"
   | "report.export"
   | "user.login"
   | "employee.change_request"

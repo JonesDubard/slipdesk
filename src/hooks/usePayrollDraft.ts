@@ -158,6 +158,8 @@ export async function loadActivePayrollDraft(branchId?: string | null): Promise<
   lines: PayRunLine[];
   branchId: string | null;
   branchName: string | null;
+  disbursementExportedAt: string | null;
+  disbursementExportMeta: Record<string, unknown>;
 } | null> {
   const params = new URLSearchParams({ active: "true" });
   // undefined = most recent draft in any branch scope (used on first mount).
@@ -188,6 +190,8 @@ export async function loadActivePayrollDraft(branchId?: string | null): Promise<
     lines: run.draft.lines ?? [],
     branchId: run.branchId ?? null,
     branchName: run.branchName ?? null,
+    disbursementExportedAt: run.disbursementExportedAt ?? null,
+    disbursementExportMeta: run.disbursementExportMeta ?? {},
   };
 }
 

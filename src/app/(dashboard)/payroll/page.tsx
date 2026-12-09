@@ -789,6 +789,8 @@ export default function PayrollPage() {
   const [saving, setSaving] = useState(false);
   const [payRunId, setPayRunId] = useState<string | null>(null);
   const [draftLoaded, setDraftLoaded] = useState(false);
+  const [disbursementExportedAt, setDisbursementExportedAt] = useState<string | null>(null);
+  const [exportingProvider, setExportingProvider] = useState<"mtn_momo" | "orange_money" | null>(null);
   const [branchId, setBranchId] = useState<string | null>(null);
   const [branchName, setBranchName] = useState<string | null>(null);
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
@@ -901,6 +903,7 @@ export default function PayrollPage() {
       setRunStarted(draft.runStarted);
       setBranchId(draft.branchId ?? null);
       setBranchName(draft.branchName ?? null);
+      setDisbursementExportedAt(draft.disbursementExportedAt);
       if (draft.lines.length) dispatch({ type: "SET_ROWS", rows: draft.lines });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -949,6 +952,7 @@ export default function PayrollPage() {
       setExchangeRate(draft.exchangeRate);
       setStatus(draft.status);
       setRunStarted(draft.runStarted);
+      setDisbursementExportedAt(draft.disbursementExportedAt);
       if (draft.lines.length) {
         dispatch({ type: "SET_ROWS", rows: draft.lines });
       } else {
@@ -959,6 +963,7 @@ export default function PayrollPage() {
       dispatch({ type: "CLEAR" });
       setRunStarted(false);
       setStatus("draft");
+      setDisbursementExportedAt(null);
     }
   }
 
@@ -1045,6 +1050,81 @@ export default function PayrollPage() {
     }
   }
 
+  const momoLineCounts = useMemo(() => {
+    let mtn = 0;
+    let orange = 0;
+    for (const l of lines) {
+      if (l.paymentMethod === "mtn_momo") mtn += 1;
+      if (l.paymentMethod === "orange_money") orange += 1;
+    }
+    return { mtn, orange, mobile: mtn + orange };
+  }, [lines]);
+
+  async function downloadPayoutCsv(provider: "mtn_momo" | "orange_money") {
+    if (!payRunId) {
+      toast.error("Save the pay run draft before exporting a payout CSV.");
+      return;
+    }
+    if (!can(role, "payroll:release")) {
+      toast.error("Only Company Owner or Finance Manager can export payout CSVs.");
+      return;
+    }
+    setExportingProvider(provider);
+    try {
+      const res = await fetch(
+        `/api/payroll/runs/${payRunId}/payout-csv?provider=${provider}`,
+      );
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error ?? "Payout CSV export failed");
+        return;
+      }
+      const blob = await res.blob();
+      const metaHeader = res.headers.get("X-Payout-Export-Meta");
+      let fileName = `slipdesk-payout-${provider}.csv`;
+      try {
+        if (metaHeader) {
+          const meta = JSON.parse(metaHeader) as {
+            file_name?: string;
+            disbursement_exported_at?: string;
+            skipped_invalid_phone?: number;
+            line_count?: number;
+          };
+          if (meta.file_name) fileName = meta.file_name;
+          if (meta.disbursement_exported_at) {
+            setDisbursementExportedAt(meta.disbursement_exported_at);
+          } else {
+            setDisbursementExportedAt(new Date().toISOString());
+          }
+          if ((meta.skipped_invalid_phone ?? 0) > 0) {
+            toast.error(
+              `${meta.skipped_invalid_phone} employee${meta.skipped_invalid_phone === 1 ? "" : "s"} skipped — invalid MoMo phone. Fix wallets and re-export.`,
+            );
+          } else {
+            toast.success(
+              `Downloaded ${meta.line_count ?? 0} payout line${(meta.line_count ?? 0) === 1 ? "" : "s"}. Upload it in your provider portal, then Mark as Paid.`,
+            );
+          }
+        } else {
+          setDisbursementExportedAt(new Date().toISOString());
+          toast.success("Payout CSV downloaded. Upload it in your provider portal, then Mark as Paid.");
+        }
+      } catch {
+        setDisbursementExportedAt(new Date().toISOString());
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("Payout CSV export failed");
+    } finally {
+      setExportingProvider(null);
+    }
+  }
+
   async function advanceStatus() {
     const idx = STATUS_STEPS.indexOf(status);
     if (idx >= STATUS_STEPS.length - 1) return;
@@ -1057,6 +1137,18 @@ export default function PayrollPage() {
     if (transition && !can(role, transition.permission)) {
       toast.error(`This step requires ${transition.roleHint}. Your role can't ${STATUS_LABELS[status] === "Draft" ? "submit" : "approve"} this pay run.`);
       return;
+    }
+
+    if (
+      status === "approved" &&
+      next === "paid" &&
+      momoLineCounts.mobile > 0 &&
+      !disbursementExportedAt
+    ) {
+      const ok = window.confirm(
+        "You have not exported a payout CSV yet. Continue anyway?",
+      );
+      if (!ok) return;
     }
 
     const prevStatus = status;
@@ -1267,6 +1359,7 @@ export default function PayrollPage() {
     }
     dispatch({ type: "CLEAR" });
     setPayRunId(null);
+    setDisbursementExportedAt(null);
     setDraftLoaded(true);
     setBranchId(null);
     setBranchName(null);
@@ -2419,6 +2512,87 @@ export default function PayrollPage() {
                 <RefreshCw size={12} /> Reopen for editing
               </button>
             )}
+          </div>
+        )}
+
+        {(status === "approved" || status === "paid") && payRunId && (
+          <div
+            style={{
+              marginTop: 14,
+              padding: "16px 18px",
+              borderRadius: 14,
+              background: "linear-gradient(145deg, #0A192F 0%, #112240 55%, #0d1f33 100%)",
+              color: "#E6F1FF",
+              boxShadow: "0 10px 28px rgba(10, 25, 47, 0.28)",
+              border: "1px solid rgba(100, 255, 218, 0.18)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <p style={{ margin: 0, fontSize: 13, fontWeight: 800, letterSpacing: "0.04em", textTransform: "uppercase", color: "#64FFDA" }}>
+                  Manual Disbursement Checklist
+                </p>
+                <p style={{ margin: "6px 0 0", fontSize: 12.5, lineHeight: 1.45, color: "rgba(230,241,255,0.78)", maxWidth: 520 }}>
+                  Download a portal-ready CSV, upload it in MTN MoMo or Orange Money Business, then Mark as Paid to release payslips.
+                  {status === "approved" && " CSV uses current employee wallet numbers."}
+                </p>
+              </div>
+              {disbursementExportedAt && (
+                <span style={{ fontSize: 11, fontFamily: "'DM Mono',monospace", color: "#64FFDA", padding: "6px 12px", borderRadius: 999, background: "rgba(100,255,218,0.12)", border: "1px solid rgba(100,255,218,0.28)" }}>
+                  Exported {new Date(disbursementExportedAt).toLocaleString()}
+                </span>
+              )}
+            </div>
+
+            <ol style={{ margin: "14px 0 0", paddingLeft: 18, fontSize: 12.5, lineHeight: 1.55, color: "rgba(230,241,255,0.88)" }}>
+              <li>
+                Review recipients — MTN MoMo: <strong>{momoLineCounts.mtn}</strong>, Orange Money: <strong>{momoLineCounts.orange}</strong>
+                {momoLineCounts.mobile === 0 && " (bank/cash only — CSV buttons stay disabled)."}
+              </li>
+              <li>Download the provider CSV{status === "paid" ? " (re-download for reconciliation)" : ""}.</li>
+              <li>Upload the file in your MoMo / Orange business portal and confirm payment there.</li>
+              {status === "approved" && (
+                <li>Return here and click <strong>Mark as Paid</strong> to notify employees.</li>
+              )}
+            </ol>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 14 }}>
+              <button
+                type="button"
+                disabled={!can(role, "payroll:release") || momoLineCounts.mtn === 0 || exportingProvider !== null}
+                title={momoLineCounts.mtn === 0 ? "No lines for this provider" : "Download MTN MoMo portal CSV"}
+                onClick={() => void downloadPayoutCsv("mtn_momo")}
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: 7,
+                  padding: "9px 16px", borderRadius: 999, cursor: momoLineCounts.mtn === 0 || !can(role, "payroll:release") ? "not-allowed" : "pointer",
+                  opacity: momoLineCounts.mtn === 0 || !can(role, "payroll:release") ? 0.45 : 1,
+                  background: "#64FFDA", color: "#0A192F", fontSize: 12, fontWeight: 800, border: "none",
+                  boxShadow: "0 6px 16px rgba(100,255,218,0.25)",
+                }}
+              >
+                <Download size={13} />
+                {exportingProvider === "mtn_momo" ? "Exporting…" : "Download MTN CSV"}
+              </button>
+              <button
+                type="button"
+                disabled={!can(role, "payroll:release") || momoLineCounts.orange === 0 || exportingProvider !== null}
+                title={momoLineCounts.orange === 0 ? "No lines for this provider" : "Download Orange Money portal CSV"}
+                onClick={() => void downloadPayoutCsv("orange_money")}
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: 7,
+                  padding: "9px 16px", borderRadius: 999, cursor: momoLineCounts.orange === 0 || !can(role, "payroll:release") ? "not-allowed" : "pointer",
+                  opacity: momoLineCounts.orange === 0 || !can(role, "payroll:release") ? 0.45 : 1,
+                  background: "rgba(230,241,255,0.08)", color: "#E6F1FF", fontSize: 12, fontWeight: 800,
+                  border: "1px solid rgba(100,255,218,0.35)",
+                }}
+              >
+                <FileDown size={13} />
+                {exportingProvider === "orange_money" ? "Exporting…" : "Download Orange CSV"}
+              </button>
+            </div>
+            <p style={{ margin: "12px 0 0", fontSize: 11.5, color: "rgba(230,241,255,0.62)", lineHeight: 1.4 }}>
+              Upload this file in your MoMo / Orange business portal. When the portal confirms payment, return here and click Mark as Paid to release payslips.
+            </p>
           </div>
         )}
       </div>
