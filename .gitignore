@@ -54,3 +54,7 @@ next-env.d.ts
 
 # Sentry Config File
 .env.sentry-build-plugin
+
+# Local Supabase CLI state (may contain secrets — never commit)
+supabase/.temp/
+supabase/.branches/

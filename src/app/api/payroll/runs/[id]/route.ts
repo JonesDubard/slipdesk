@@ -102,6 +102,8 @@ export async function GET(_req: NextRequest, ctx: RouteCtx) {
         updatedAt: run.updated_at,
         branchId: run.branch_id ?? null,
         branchName: branchNameFromJoin,
+        disbursementExportedAt: run.disbursement_exported_at ?? null,
+        disbursementExportMeta: run.disbursement_export_meta ?? {},
         draft,
         finalizedLines,
       },

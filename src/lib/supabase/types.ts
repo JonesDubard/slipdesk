@@ -111,6 +111,9 @@ type PayRunRow = {
   reopened_at?:      string | null;
   draft_payload?:    Record<string, unknown> | null;
   branch_id?:        string | null;
+  // ── CSV disbursement export (migration 0031) ──
+  disbursement_exported_at?: string | null;
+  disbursement_export_meta?: Record<string, unknown>;
 };
 
 type PayRunLineRow = {
@@ -428,6 +431,61 @@ export interface Database {
           created_at: string;
         }>;
       };
+      jobs: {
+        Row: {
+          id: string;
+          company_id: string;
+          type: string;
+          payload: Json;
+          status: "pending" | "processing" | "completed" | "failed";
+          attempts: number;
+          max_attempts: number;
+          run_at: string;
+          locked_at: string | null;
+          locked_by: string | null;
+          last_error: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          company_id: string;
+          type: string;
+          payload?: Json;
+          status?: "pending" | "processing" | "completed" | "failed";
+          attempts?: number;
+          max_attempts?: number;
+          run_at?: string;
+          locked_at?: string | null;
+          locked_by?: string | null;
+          last_error?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<{
+          company_id: string;
+          type: string;
+          payload: Json;
+          status: "pending" | "processing" | "completed" | "failed";
+          attempts: number;
+          max_attempts: number;
+          run_at: string;
+          locked_at: string | null;
+          locked_by: string | null;
+          last_error: string | null;
+          created_at: string;
+          updated_at: string;
+        }>;
+        Relationships: [
+          {
+            foreignKeyName: "jobs_company_id_fkey";
+            columns: ["company_id"];
+            isOneToOne: false;
+            referencedRelation: "companies";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Functions: {
       my_company_id: { Args: Record<string, never>; Returns: string };
@@ -435,6 +493,29 @@ export interface Database {
       is_employee_portal_user: { Args: Record<string, never>; Returns: boolean };
       my_employee_id: { Args: Record<string, never>; Returns: string };
       company_is_demo: { Args: { p_company_id: string }; Returns: boolean };
+      claim_job: {
+        Args: { p_worker_id: string };
+        Returns: {
+          id: string;
+          company_id: string;
+          type: string;
+          payload: Json;
+          status: "pending" | "processing" | "completed" | "failed";
+          attempts: number;
+          max_attempts: number;
+          run_at: string;
+          locked_at: string | null;
+          locked_by: string | null;
+          last_error: string | null;
+          created_at: string;
+          updated_at: string;
+        } | null;
+      };
+      complete_job: { Args: { p_job_id: string }; Returns: null };
+      fail_job: {
+        Args: { p_job_id: string; p_error: string };
+        Returns: null;
+      };
     };
   };
 }

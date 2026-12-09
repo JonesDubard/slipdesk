@@ -1,7 +1,7 @@
 import type { FinalizedPayrollLine } from "@/lib/compliance/statutory-exports";
 
 export const FINALIZED_EMPLOYEE_SELECT =
-  "id, payment_method, account_number, momo_number, branch, nasscorp_number, first_name, middle_name, last_name";
+  "id, payment_method, account_number, momo_number, phone_e164, phone, branch, nasscorp_number, first_name, middle_name, last_name";
 
 export function mapFinalizedPayrollLine(
   line: Record<string, unknown>,
