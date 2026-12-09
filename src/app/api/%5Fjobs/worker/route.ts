@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { claimJob, completeJob } from "@/lib/jobs/queue";
+import { claimJob, completeJob, failJob } from "@/lib/jobs/queue";
+import { processSendPayslipEmails } from "@/lib/jobs/processors/send-emails";
 
 const WORKER_ID = "slipdesk-worker";
 
@@ -9,6 +10,8 @@ async function runWorker(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  let jobId: string | null = null;
+
   try {
     const job = await claimJob(WORKER_ID);
 
@@ -17,6 +20,8 @@ async function runWorker(req: NextRequest) {
       return NextResponse.json({ status: "idle" });
     }
 
+    jobId = job.id;
+
     console.log("[jobs/worker] claimed", {
       id: job.id,
       type: job.type,
@@ -24,15 +29,38 @@ async function runWorker(req: NextRequest) {
       attempts: job.attempts,
     });
 
-    if (job.type === "test_job") {
-      await completeJob(job.id);
-      return NextResponse.json({
-        status: "completed",
-        job: { ...job, status: "completed" },
-      });
+    switch (job.type) {
+      case "test_job": {
+        await completeJob(job.id);
+        return NextResponse.json({
+          status: "completed",
+          job: { ...job, status: "completed" },
+        });
+      }
+      case "send_payslip_emails": {
+        const payload = (job.payload ?? {}) as {
+          payRunId?: string;
+          requestedBy?: string;
+        };
+        const result = await processSendPayslipEmails({
+          payRunId: String(payload.payRunId ?? ""),
+          requestedBy: payload.requestedBy,
+        });
+        await completeJob(job.id);
+        return NextResponse.json({
+          status: "completed",
+          type: job.type,
+          result,
+        });
+      }
+      default: {
+        await failJob(job.id, `unknown_job_type:${job.type}`);
+        return NextResponse.json(
+          { error: "unknown_job_type", type: job.type },
+          { status: 400 },
+        );
+      }
     }
-
-    return NextResponse.json({ status: "claimed", job });
   } catch (err) {
     const message =
       err && typeof err === "object" && "message" in err
@@ -41,6 +69,13 @@ async function runWorker(req: NextRequest) {
           ? err.message
           : "Worker failed";
     console.error("[jobs/worker] failed:", err);
+    if (jobId) {
+      try {
+        await failJob(jobId, message);
+      } catch (failErr) {
+        console.error("[jobs/worker] failJob also failed:", failErr);
+      }
+    }
     return NextResponse.json(
       { error: "worker_failed", message },
       { status: 500 },

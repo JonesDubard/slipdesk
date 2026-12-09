@@ -528,78 +528,41 @@ function BulkDownloadButton({
   );
 }
 
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result ?? "");
-      const b64 = result.includes(",") ? result.split(",")[1] : result;
-      resolve(b64);
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-}
-
-/** Email generated payslip PDFs to employees via Resend (server). */
+/** Queue server-side payslip PDF generation + email via background worker. */
 function EmailPayslipsButton({
+  payRunId,
   lines,
-  periodLabel,
-  payDate,
-  company,
 }: {
+  payRunId: string | null;
   lines: PayRunLine[];
-  periodLabel: string;
-  payDate: string;
-  company: PdfCompany;
 }) {
   const { toast } = useToast();
-  const { company: appCompany, employees } = useApp();
   const { guardAction } = useDemoGuard();
   const [loading, setLoading] = useState(false);
   const valid = lines.filter((l) => l.calc !== null);
+  const canQueue = Boolean(payRunId) && (valid.length > 0 || lines.length > 0);
 
   async function handleEmail() {
-    if (!valid.length) return;
+    if (!payRunId) {
+      toast.error("Mark the pay run as Paid before emailing payslips.");
+      return;
+    }
     if (!guardAction("email_payslips")) return;
     setLoading(true);
     try {
-      const emailByEmpId = new Map(
-        employees.map((e) => [e.id, (e.email || "").trim().toLowerCase()]),
-      );
-      const attachments = [];
-      for (const line of valid) {
-        const to = emailByEmpId.get(line.employeeId) || "";
-        if (!to) continue;
-        const blob = await generatePayslipBlob({ line, periodLabel, payDate, company });
-        const contentBase64 = await blobToBase64(blob);
-        attachments.push({
-          to,
-          employeeName: line.fullName,
-          filename: buildFilename(line.fullName, periodLabel),
-          contentBase64,
-        });
-      }
-      if (!attachments.length) {
-        toast.error("No employee emails on file for this run.");
-        return;
-      }
       const res = await fetch("/api/payroll/email-payslips", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          periodLabel,
-          companyName: appCompany.name,
-          emailFooter: appCompany.emailFooter,
-          attachments,
-        }),
+        body: JSON.stringify({ payRunId }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok && !data.sent) {
-        toast.error(data.errors?.[0] || data.error || "Could not send payslips.");
+      if (!res.ok) {
+        toast.error(data.error || "Could not start payslip emailing.");
         return;
       }
-      toast.success(`Emailed ${data.sent ?? 0} payslip(s)${data.failed ? ` · ${data.failed} failed` : ""}.`);
+      toast.success(
+        "Emailing process started. Payslips are being generated and sent in the background. You will receive a notification when complete.",
+      );
     } catch (e) {
       console.error(e);
       toast.error("Email send failed.");
@@ -611,16 +574,18 @@ function EmailPayslipsButton({
   return (
     <button
       onClick={handleEmail}
-      disabled={loading || !valid.length}
+      disabled={loading || !canQueue}
       data-testid="email-payslips-btn"
+      title={!payRunId ? "Available after the run is marked Paid" : undefined}
       style={{
         display: "flex", alignItems: "center", gap: 7,
         padding: "9px 16px", borderRadius: 10,
-        cursor: valid.length ? "pointer" : "not-allowed",
+        cursor: canQueue ? "pointer" : "not-allowed",
         background: "transparent",
         border: "1px solid var(--border)",
         color: "var(--foreground)",
         fontSize: 12, fontWeight: 700,
+        opacity: canQueue ? 1 : 0.55,
       }}
     >
       {loading ? <Loader style={{ animation: "spin 1s linear infinite" }} size={13} /> : <Mail size={13} />}
@@ -2289,10 +2254,8 @@ export default function PayrollPage() {
                             company={pdfCompany}
                           />
                           <EmailPayslipsButton
+                            payRunId={run.id}
                             lines={run.lines}
-                            periodLabel={run.periodLabel}
-                            payDate={run.payDate}
-                            company={pdfCompany}
                           />
                           </>
                         )}
@@ -2464,10 +2427,8 @@ export default function PayrollPage() {
             company={pdfCompany}
           />
           <EmailPayslipsButton
+            payRunId={status === "paid" ? payRunId : null}
             lines={lines}
-            periodLabel={periodLabel}
-            payDate={payDate}
-            company={pdfCompany}
           />
         </div>
       </div>
@@ -3040,10 +3001,8 @@ export default function PayrollPage() {
                       company={pdfCompany}
                     />
                     <EmailPayslipsButton
+                      payRunId={run.id}
                       lines={run.lines}
-                      periodLabel={run.periodLabel}
-                      payDate={run.payDate}
-                      company={pdfCompany}
                     />
                     </>
                   )}

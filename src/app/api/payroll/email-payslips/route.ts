@@ -1,27 +1,29 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
-import { sendPayslipEmails, type PayslipAttachment } from "@/lib/email/send-payslips";
 import { resolveAppCompanyAccess } from "@/lib/auth/resolve-app-company";
 import { payslipNotifyCallerGate } from "@/lib/payroll/notify-payslips-access";
 import { assertNotDemoCompany } from "@/lib/demo/assert-not-demo";
+import { enqueueJob } from "@/lib/jobs/queue";
 
 /**
  * POST /api/payroll/email-payslips
- * Body: {
- *   periodLabel?: string,
- *   companyName?: string,
- *   emailFooter?: string,
- *   attachments: { to, employeeName, filename, contentBase64 }[]
- * }
+ * Body: { payRunId: string }
+ *
+ * Enqueues a background job that generates PDFs and emails payslips.
  */
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const access = await resolveAppCompanyAccess(user.id, supabase);
   if (!access) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  const caller = payslipNotifyCallerGate({ companyId: access.companyId, role: access.role });
+  const caller = payslipNotifyCallerGate({
+    companyId: access.companyId,
+    role: access.role,
+  });
   if (!caller.proceed) {
     return NextResponse.json({ error: caller.error }, { status: caller.status });
   }
@@ -30,27 +32,41 @@ export async function POST(req: NextRequest) {
   if (blocked) return blocked;
 
   const body = await req.json().catch(() => ({}));
-  const raw = Array.isArray(body.attachments) ? body.attachments : [];
-  if (!raw.length) {
-    return NextResponse.json({ error: "No payslip attachments provided" }, { status: 400 });
-  }
-  if (raw.length > 80) {
-    return NextResponse.json({ error: "Max 80 payslips per request" }, { status: 400 });
+  const payRunId = String(body.payRunId ?? "").trim();
+  if (!payRunId) {
+    return NextResponse.json({ error: "payRunId is required" }, { status: 400 });
   }
 
-  const attachments: PayslipAttachment[] = raw.map((a: Record<string, string>) => ({
-    to: String(a.to ?? ""),
-    employeeName: String(a.employeeName ?? "Employee"),
-    filename: String(a.filename ?? "payslip.pdf"),
-    contentBase64: String(a.contentBase64 ?? "").replace(/^data:application\/pdf;base64,/, ""),
-  }));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const db = access.admin as any;
+  const { data: run, error: runErr } = await db
+    .from("pay_runs")
+    .select("id, status, company_id")
+    .eq("id", payRunId)
+    .eq("company_id", caller.companyId)
+    .maybeSingle();
 
-  const result = await sendPayslipEmails(attachments, {
-    companyName: body.companyName,
-    periodLabel: body.periodLabel,
-    emailFooter: body.emailFooter,
-  });
+  if (runErr) {
+    return NextResponse.json({ error: runErr.message }, { status: 400 });
+  }
+  if (!run) {
+    return NextResponse.json({ error: "Pay run not found" }, { status: 404 });
+  }
+  if (run.status !== "paid") {
+    return NextResponse.json(
+      { error: "Pay run must be marked paid before emailing payslips" },
+      { status: 409 },
+    );
+  }
 
-  const status = result.sent > 0 || result.failed === 0 ? 200 : 502;
-  return NextResponse.json(result, { status });
+  try {
+    const job = await enqueueJob(caller.companyId, "send_payslip_emails", {
+      payRunId,
+      requestedBy: user.id,
+    });
+    return NextResponse.json({ status: "queued", jobId: job.id });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to enqueue job";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }
