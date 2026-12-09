@@ -8,6 +8,7 @@ begin
     add constraint branches_id_company_id_key unique (id, company_id);
 exception
   when duplicate_object then null;
+  when duplicate_table then null; -- unique constraint already present as an index/relation
 end $$;
 
 alter table public.employees

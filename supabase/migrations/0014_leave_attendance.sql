@@ -116,7 +116,9 @@ alter table public.attendance_records drop constraint if exists attendance_recor
 do $$ begin
   alter table public.attendance_records
     add constraint attendance_records_employee_work_date_unique unique (employee_id, work_date);
-exception when duplicate_object then null;
+exception
+  when duplicate_object then null;
+  when duplicate_table then null; -- unique constraint already present as an index/relation
 end $$;
 
 create index if not exists idx_attendance_company_date

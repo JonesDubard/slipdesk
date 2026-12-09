@@ -87,7 +87,7 @@ async function activateWithToken(
       return {
         activated: false,
         reason: "migration_required",
-        message: "Invitation acceptance requires migration 0020_team_invite_tokens.sql.",
+        message: "Invitation acceptance requires migration 00201_team_invite_tokens.sql.",
       };
     }
     console.error("[team-invite] lookup failed");
@@ -166,7 +166,7 @@ async function activateConfirmedEmailFallback(
       return {
         activated: false,
         reason: "migration_required",
-        message: "Invitation acceptance requires migration 0020_team_invite_tokens.sql.",
+        message: "Invitation acceptance requires migration 00201_team_invite_tokens.sql.",
       };
     }
     console.error("[team-invite] email fallback lookup failed");

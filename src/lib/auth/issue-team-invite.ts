@@ -97,7 +97,7 @@ export async function issueTeamInvite(admin: AdminDb, input: IssueInviteInput): 
         ok: false,
         status: 503,
         code: "migration_required",
-        error: "Team invitations require migration 0020_team_invite_tokens.sql to be applied in Supabase.",
+        error: "Team invitations require migration 00201_team_invite_tokens.sql to be applied in Supabase.",
       };
     }
     const msg = listErr.message ?? "Could not check existing invitations.";
@@ -223,7 +223,7 @@ export async function issueTeamInvite(admin: AdminDb, input: IssueInviteInput): 
         ok: false,
         status: 503,
         code: "migration_required",
-        error: "Team invitations require migration 0020_team_invite_tokens.sql to be applied in Supabase.",
+        error: "Team invitations require migration 00201_team_invite_tokens.sql to be applied in Supabase.",
       };
     }
     console.error("[team-invite] save failed");

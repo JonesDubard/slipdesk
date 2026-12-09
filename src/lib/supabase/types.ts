@@ -431,6 +431,10 @@ export interface Database {
     };
     Functions: {
       my_company_id: { Args: Record<string, never>; Returns: string };
+      is_company_staff: { Args: Record<string, never>; Returns: boolean };
+      is_employee_portal_user: { Args: Record<string, never>; Returns: boolean };
+      my_employee_id: { Args: Record<string, never>; Returns: string };
+      company_is_demo: { Args: { p_company_id: string }; Returns: boolean };
     };
   };
 }
