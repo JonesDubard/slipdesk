@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  ci:
+    name: Typecheck, build, and RLS migration checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      # Dummy public env so Next build can compile client/server bundles.
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54331
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NEXT_PUBLIC_SENTRY_DSN: ""
+      NEXT_PUBLIC_SENTRY_ENABLED: "false"
+      SENTRY_DSN: ""
+      SENTRY_AUTH_TOKEN: ""
+      CI: "true"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Next.js build
+        run: npm run build
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Start Supabase and apply migrations
+        run: |
+          npx supabase start
+          npx supabase db reset --local
+
+      - name: Run RLS verification scripts
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54332/postgres
+        run: |
+          set -euo pipefail
+
+          run_check() {
+            local label="$1"
+            local file="$2"
+            echo "Running ${label} check..."
+            local out
+            out="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$file")"
+            echo "$out"
+            # First result row must be PASS (scripts print PASS/FAIL in column 1).
+            if ! echo "$out" | grep -Eq '^[[:space:]]*PASS[[:space:]]*\|'; then
+              echo "::error::${label} verification did not report PASS"
+              exit 1
+            fi
+            echo "${label}: PASS"
+          }
+
+          run_check "0025" supabase/verification/0025_tenant_scope_readonly_check.sql
+          run_check "0027" supabase/verification/0027_rbac_readonly_check.sql
+          run_check "0028" supabase/verification/0028_readonly_check.sql
+          run_check "0029" supabase/verification/0029_readonly_check.sql
