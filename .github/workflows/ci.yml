@@ -52,7 +52,13 @@ jobs:
 
       - name: Start Supabase and apply migrations
         run: |
-          npx supabase start
+          # Clean any leftover containers from a prior attempt on this runner.
+          npx supabase stop --no-backup || true
+          # Mailpit/studio/etc. are not needed for migration+RLS checks; excluding
+          # them avoids host-port collisions seen on shared CI runners (54334).
+          npx supabase start \
+            --exclude mailpit,studio,imgproxy,logflare,vector,edge-runtime \
+            --ignore-health-check
           npx supabase db reset --local
 
       - name: Run RLS verification scripts
