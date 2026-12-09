@@ -30,7 +30,11 @@ export async function claimJob(workerId: string): Promise<JobRow | null> {
     p_worker_id: workerId,
   });
   if (error) throw error;
-  return (data as JobRow | null) ?? null;
+  // PostgREST maps SQL NULL composite returns to `{ id: null, ... }` (truthy).
+  // Treat a missing id as "no job claimed".
+  const row = data as JobRow | null;
+  if (!row || !row.id) return null;
+  return row;
 }
 
 export async function completeJob(jobId: string): Promise<void> {

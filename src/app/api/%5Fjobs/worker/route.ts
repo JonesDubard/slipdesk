@@ -12,7 +12,8 @@ async function runWorker(req: NextRequest) {
   try {
     const job = await claimJob(WORKER_ID);
 
-    if (!job) {
+    // claimJob already normalizes PostgREST null-composites; keep a guard here too.
+    if (!job?.id) {
       return NextResponse.json({ status: "idle" });
     }
 
