@@ -9,28 +9,42 @@ async function runWorker(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const job = await claimJob(WORKER_ID);
+  try {
+    const job = await claimJob(WORKER_ID);
 
-  if (!job) {
-    return NextResponse.json({ status: "idle" });
-  }
+    if (!job) {
+      return NextResponse.json({ status: "idle" });
+    }
 
-  console.log("[jobs/worker] claimed", {
-    id: job.id,
-    type: job.type,
-    company_id: job.company_id,
-    attempts: job.attempts,
-  });
-
-  if (job.type === "test_job") {
-    await completeJob(job.id);
-    return NextResponse.json({
-      status: "completed",
-      job: { ...job, status: "completed" },
+    console.log("[jobs/worker] claimed", {
+      id: job.id,
+      type: job.type,
+      company_id: job.company_id,
+      attempts: job.attempts,
     });
-  }
 
-  return NextResponse.json({ status: "claimed", job });
+    if (job.type === "test_job") {
+      await completeJob(job.id);
+      return NextResponse.json({
+        status: "completed",
+        job: { ...job, status: "completed" },
+      });
+    }
+
+    return NextResponse.json({ status: "claimed", job });
+  } catch (err) {
+    const message =
+      err && typeof err === "object" && "message" in err
+        ? String((err as { message: unknown }).message)
+        : err instanceof Error
+          ? err.message
+          : "Worker failed";
+    console.error("[jobs/worker] failed:", err);
+    return NextResponse.json(
+      { error: "worker_failed", message },
+      { status: 500 },
+    );
+  }
 }
 
 export async function GET(req: NextRequest) {

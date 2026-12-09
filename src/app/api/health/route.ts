@@ -16,16 +16,27 @@ export async function GET() {
     if (error) {
       console.error("[health] database check failed:", error.message);
       return NextResponse.json(
-        { status: "unhealthy", timestamp, error: "database_unreachable" },
+        {
+          status: "unhealthy",
+          timestamp,
+          error: "database_unreachable",
+          detail: error.message,
+        },
         { status: 500 },
       );
     }
 
     return NextResponse.json({ status: "healthy", timestamp });
   } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
     console.error("[health] check failed:", err);
     return NextResponse.json(
-      { status: "unhealthy", timestamp, error: "database_unreachable" },
+      {
+        status: "unhealthy",
+        timestamp,
+        error: "database_unreachable",
+        detail,
+      },
       { status: 500 },
     );
   }
