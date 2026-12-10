@@ -141,6 +141,10 @@ type PayRunLineRow = {
   deductions?:          number;
   deduction_items?:     unknown;
   created_at:           string;
+  // ── MoMo API disbursement (migration 0035) ──
+  momo_reference_id?:   string | null;
+  momo_status?:         "pending" | "processing" | "successful" | "failed";
+  momo_error?:          string | null;
 };
 
 type BillingEventRow = {

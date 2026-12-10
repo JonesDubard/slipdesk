@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { claimJob, completeJob, failJob } from "@/lib/jobs/queue";
 import { processSendPayslipEmails } from "@/lib/jobs/processors/send-emails";
+import { processMomoDisbursement } from "@/lib/jobs/processors/momo-disbursement";
 
 const WORKER_ID = "slipdesk-worker";
 
@@ -44,6 +45,24 @@ async function runWorker(req: NextRequest) {
         };
         const result = await processSendPayslipEmails({
           payRunId: String(payload.payRunId ?? ""),
+          requestedBy: payload.requestedBy,
+        });
+        await completeJob(job.id);
+        return NextResponse.json({
+          status: "completed",
+          type: job.type,
+          result,
+        });
+      }
+      case "momo_process_batch": {
+        const payload = (job.payload ?? {}) as {
+          payRunId?: string;
+          environment?: "sandbox" | "production";
+          requestedBy?: string;
+        };
+        const result = await processMomoDisbursement({
+          payRunId: String(payload.payRunId ?? ""),
+          environment: payload.environment,
           requestedBy: payload.requestedBy,
         });
         await completeJob(job.id);

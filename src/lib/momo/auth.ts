@@ -11,7 +11,10 @@ export type MomoCredentials = Pick<
   | "target_environment"
 >;
 
-function resolveBaseUrl(environment: CompanyMomoCredentialsRow["environment"]): string {
+/** Sandbox host vs production `MOMO_BASE_URL` for disbursement APIs. */
+export function getMomoBaseUrl(
+  environment: CompanyMomoCredentialsRow["environment"],
+): string {
   if (environment === "sandbox") {
     return SANDBOX_BASE_URL;
   }
@@ -59,7 +62,7 @@ export async function getMomoAccessToken(
     throw new Error("Incomplete MoMo credentials");
   }
 
-  const baseUrl = resolveBaseUrl(credentials.environment);
+  const baseUrl = getMomoBaseUrl(credentials.environment);
   const basic = Buffer.from(`${userId}:${credentialToken}`).toString("base64");
 
   const res = await fetch(`${baseUrl}/disbursement/token/`, {

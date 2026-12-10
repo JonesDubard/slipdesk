@@ -777,6 +777,7 @@ export default function PayrollPage() {
   const [approvedAt, setApprovedAt] = useState<string | null>(null);
   const [approvedByLabel, setApprovedByLabel] = useState<string | null>(null);
   const [exportingProvider, setExportingProvider] = useState<"mtn_momo" | "orange_money" | null>(null);
+  const [disbursingMomo, setDisbursingMomo] = useState(false);
   const [branchId, setBranchId] = useState<string | null>(null);
   const [branchName, setBranchName] = useState<string | null>(null);
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
@@ -1101,6 +1102,45 @@ export default function PayrollPage() {
     }
     return { mtn, orange, mobile: mtn + orange };
   }, [lines]);
+
+  async function disburseViaMomoApi() {
+    if (!payRunId) {
+      toast.error("Save the pay run before disbursing via MoMo.");
+      return;
+    }
+    if (status !== "approved") {
+      toast.error("Approve the pay run before MoMo API disbursement.");
+      return;
+    }
+    if (!can(role, "payroll:release")) {
+      toast.error("Only Company Owner or Finance Manager can disburse via MoMo.");
+      return;
+    }
+    if (momoLineCounts.mtn === 0) {
+      toast.error("No MTN MoMo recipients on this pay run.");
+      return;
+    }
+    setDisbursingMomo(true);
+    try {
+      const res = await fetch(`/api/payroll/runs/${payRunId}/disburse-momo`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ environment: "sandbox" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error || "Could not start MoMo disbursement.");
+        return;
+      }
+      toast.success(
+        "MoMo Disbursement initiated. Processing in background.",
+      );
+    } catch {
+      toast.error("Could not start MoMo disbursement.");
+    } finally {
+      setDisbursingMomo(false);
+    }
+  }
 
   async function downloadPayoutCsv(provider: "mtn_momo" | "orange_money") {
     if (!payRunId) {
@@ -2677,6 +2717,56 @@ export default function PayrollPage() {
               >
                 <FileDown size={13} />
                 {exportingProvider === "orange_money" ? "Exporting…" : "Download Orange CSV"}
+              </button>
+              <button
+                type="button"
+                disabled={
+                  status !== "approved" ||
+                  !can(role, "payroll:release") ||
+                  momoLineCounts.mtn === 0 ||
+                  disbursingMomo ||
+                  !payRunId
+                }
+                title={
+                  status !== "approved"
+                    ? "Approve the pay run first"
+                    : momoLineCounts.mtn === 0
+                      ? "No MTN MoMo recipients"
+                      : "Queue MoMo API transfers for this run"
+                }
+                onClick={() => void disburseViaMomoApi()}
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: 7,
+                  padding: "9px 16px", borderRadius: 999,
+                  cursor:
+                    status !== "approved" ||
+                    !can(role, "payroll:release") ||
+                    momoLineCounts.mtn === 0 ||
+                    disbursingMomo ||
+                    !payRunId
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity:
+                    status !== "approved" ||
+                    !can(role, "payroll:release") ||
+                    momoLineCounts.mtn === 0 ||
+                    disbursingMomo ||
+                    !payRunId
+                      ? 0.45
+                      : 1,
+                  background: "rgba(100,255,218,0.14)",
+                  color: "#64FFDA",
+                  fontSize: 12,
+                  fontWeight: 800,
+                  border: "1px solid rgba(100,255,218,0.45)",
+                }}
+              >
+                {disbursingMomo ? (
+                  <Loader size={13} style={{ animation: "spin 1s linear infinite" }} />
+                ) : (
+                  <Zap size={13} />
+                )}
+                {disbursingMomo ? "Queuing…" : "Disburse via MoMo API"}
               </button>
             </div>
             <p style={{ margin: "12px 0 0", fontSize: 11.5, color: "rgba(230,241,255,0.62)", lineHeight: 1.4 }}>
