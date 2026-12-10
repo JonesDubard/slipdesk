@@ -283,6 +283,18 @@ type ComplianceSnapshotRow = {
   created_at:     string;
 };
 
+type CompanyMomoCredentialsRow = {
+  id:                 string;
+  company_id:         string;
+  environment:        "sandbox" | "production";
+  user_id:            string;
+  credential_token:   string;
+  subscription_key:   string;
+  target_environment: string;
+  created_at:         string;
+  updated_at:         string;
+};
+
 // ─── Database interface ───────────────────────────────────────────────────────
 
 export interface Database {
@@ -354,6 +366,15 @@ export interface Database {
         Row:    ComplianceSnapshotRow;
         Insert: Omit<ComplianceSnapshotRow, "id" | "created_at"> & { id?: string };
         Update: Partial<Omit<ComplianceSnapshotRow, "id" | "created_at">>;
+      };
+      company_momo_credentials: {
+        Row:    CompanyMomoCredentialsRow;
+        Insert: Omit<CompanyMomoCredentialsRow, "id" | "created_at" | "updated_at"> & {
+          id?: string;
+          environment?: "sandbox" | "production";
+          target_environment?: string;
+        };
+        Update: Partial<Omit<CompanyMomoCredentialsRow, "id" | "created_at">>;
       };
       employee_otps: {
         Row:    EmployeeOtpRow;
