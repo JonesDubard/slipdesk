@@ -104,6 +104,7 @@ export function MomoIntegrationsPanel() {
   const [configured, setConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [message, setMessage] = useState<{
     type: "success" | "error";
@@ -204,24 +205,33 @@ export function MomoIntegrationsPanel() {
     }
   }
 
-  function handleTestConnection() {
-    const tokenPresent =
-      Boolean(form.credentialToken.trim()) &&
-      !form.credentialToken.startsWith("****");
-    const keyPresent =
-      Boolean(form.subscriptionKey.trim()) &&
-      !form.subscriptionKey.startsWith("****");
-    console.log("[momo] test connection stub", {
-      environment,
-      userId: form.userId,
-      targetEnvironment: form.targetEnvironment,
-      credentialTokenProvided: tokenPresent || configured,
-      subscriptionKeyProvided: keyPresent || configured,
-    });
-    setMessage({
-      type: "success",
-      text: "Test Connection logged to console (API wire-up comes next).",
-    });
+  async function handleTestConnection() {
+    if (!configured || testing || loading) return;
+    setTesting(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/settings/momo/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ environment }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMessage({
+          type: "error",
+          text: data.error || "Connection failed.",
+        });
+        return;
+      }
+      setMessage({
+        type: "success",
+        text: data.message || "Connection successful!",
+      });
+    } catch {
+      setMessage({ type: "error", text: "Connection failed." });
+    } finally {
+      setTesting(false);
+    }
   }
 
   if (forbidden) {
@@ -478,7 +488,13 @@ export function MomoIntegrationsPanel() {
               </button>
               <button
                 type="button"
-                onClick={handleTestConnection}
+                onClick={() => void handleTestConnection()}
+                disabled={!configured || testing || loading}
+                title={
+                  !configured
+                    ? "Save MoMo credentials before testing"
+                    : undefined
+                }
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
@@ -490,10 +506,26 @@ export function MomoIntegrationsPanel() {
                   color: DNA_NAVY,
                   fontWeight: 700,
                   fontSize: 13,
-                  cursor: "pointer",
+                  cursor:
+                    !configured || testing || loading
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity: !configured || testing || loading ? 0.5 : 1,
                 }}
               >
-                <FlaskConical size={13} /> Test Connection
+                {testing ? (
+                  <>
+                    <Loader
+                      size={13}
+                      style={{ animation: "spin 1s linear infinite" }}
+                    />{" "}
+                    Testing…
+                  </>
+                ) : (
+                  <>
+                    <FlaskConical size={13} /> Test Connection
+                  </>
+                )}
               </button>
             </div>
           </>
