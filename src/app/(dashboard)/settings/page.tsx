@@ -9,10 +9,13 @@ import { createClient } from "@/lib/supabase/client";
 import { useApp, type CompanyProfile, EMPTY_COMPANY } from "@/context/AppContext";
 import LogoUploader from "@/components/LogoUploader";
 import { ApiAccessPanel } from "@/components/ApiAccessPanel";
+import { MomoIntegrationsPanel } from "@/components/MomoIntegrationsPanel";
 import { canUse, getEffectiveTier, PLAN_LABELS } from "@/lib/plan-features";
-import { KeyRound } from "lucide-react";
+import { KeyRound, PlugZap } from "lucide-react";
 import { isSevenDigitEmployerId, NASSCORP_PAYROLL_TYPE_LABELS, isNasscorpPayrollType, type NasscorpPayrollType } from "@/lib/compliance/nasscorp/spec";
 import { readStoredNasscorpPayrollType, storeNasscorpPayrollType } from "@/lib/compliance/nasscorp/payroll-type";
+
+type SettingsTab = "company" | "api" | "integrations" | "security";
 
 const inputStyle: React.CSSProperties = {
   width: "100%", padding: "10px 13px",
@@ -145,6 +148,7 @@ export default function SettingsPage() {
   const [pwSaved,         setPwSaved]         = useState(false);
   const [pwError,         setPwError]         = useState<string | null>(null);
   const [payrollType,     setPayrollType]     = useState<NasscorpPayrollType>(1);
+  const [tab, setTab] = useState<SettingsTab>("company");
 
   useEffect(() => {
     if (company.id) setForm({ ...company });
@@ -203,27 +207,64 @@ export default function SettingsPage() {
         input[type=date]::-webkit-calendar-picker-indicator{filter:invert(0.4);cursor:pointer}
       `}</style>
 
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 28, flexWrap: "wrap", gap: 12, animation: "fadeUp 0.3s ease" }}>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12, animation: "fadeUp 0.3s ease" }}>
         <div>
           <h1 style={{ color: "var(--foreground)", fontSize: 26, fontWeight: 800, margin: 0, letterSpacing: "-0.02em" }}>Settings</h1>
           <p style={{ color: "var(--muted-foreground)", fontSize: 13, marginTop: 5, fontFamily: "'DM Mono',monospace" }}>Company profile & account</p>
         </div>
-        <button onClick={handleSave} disabled={saving || !dirty} style={{
-          display: "flex", alignItems: "center", gap: 7,
-          padding: "10px 18px", borderRadius: 11, border: "none",
-          background: saving || !dirty ? "color-mix(in oklch, var(--primary) 30%, transparent)" : "var(--primary)",
-          color: "var(--primary-foreground)", fontWeight: 700, fontSize: 13,
-          cursor: saving || !dirty ? "not-allowed" : "pointer", transition: "all 0.15s",
-        }}>
-          {saving ? <><Loader size={13} style={{ animation: "spin 1s linear infinite" }}/> Saving…</> : <><Save size={13}/> Save Changes</>}
-        </button>
+        {tab === "company" && (
+          <button onClick={handleSave} disabled={saving || !dirty} style={{
+            display: "flex", alignItems: "center", gap: 7,
+            padding: "10px 18px", borderRadius: 11, border: "none",
+            background: saving || !dirty ? "color-mix(in oklch, var(--primary) 30%, transparent)" : "var(--primary)",
+            color: "var(--primary-foreground)", fontWeight: 700, fontSize: 13,
+            cursor: saving || !dirty ? "not-allowed" : "pointer", transition: "all 0.15s",
+          }}>
+            {saving ? <><Loader size={13} style={{ animation: "spin 1s linear infinite" }}/> Saving…</> : <><Save size={13}/> Save Changes</>}
+          </button>
+        )}
+      </div>
+
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20, animation: "fadeUp 0.3s ease" }}>
+        {(
+          [
+            { id: "company", label: "Company", icon: <Building2 size={13} /> },
+            { id: "api", label: "API", icon: <KeyRound size={13} /> },
+            { id: "integrations", label: "Integrations", icon: <PlugZap size={13} /> },
+            { id: "security", label: "Security", icon: <Lock size={13} /> },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "8px 14px",
+              borderRadius: 999,
+              border: `1px solid ${tab === t.id ? "var(--primary)" : "var(--border)"}`,
+              background: tab === t.id ? "color-mix(in oklch, var(--primary) 14%, transparent)" : "var(--card)",
+              color: tab === t.id ? "var(--primary)" : "var(--muted-foreground)",
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            {t.icon}
+            {t.label}
+          </button>
+        ))}
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 680 }}>
 
-        {saved  && <div style={{ animation: "fadeUp 0.2s ease" }}><Alert type="success" message="Changes saved successfully."/></div>}
-        {error  && <div style={{ animation: "fadeUp 0.2s ease" }}><Alert type="error"   message={error}/></div>}
+        {tab === "company" && saved  && <div style={{ animation: "fadeUp 0.2s ease" }}><Alert type="success" message="Changes saved successfully."/></div>}
+        {tab === "company" && error  && <div style={{ animation: "fadeUp 0.2s ease" }}><Alert type="error"   message={error}/></div>}
 
+        {tab === "company" && (
+        <>
         <div style={{ animation: "fadeUp 0.35s ease 0.05s both" }}>
           <SectionCard title="Company Logo" icon={<Building2 size={15} color="var(--primary)"/>}>
             {!brandingUnlocked ? (
@@ -348,13 +389,25 @@ export default function SettingsPage() {
             )}
           </SectionCard>
         </div>
+        </>
+        )}
 
+        {tab === "api" && (
         <div style={{ animation: "fadeUp 0.44s ease 0.14s both" }}>
           <SectionCard title="API Access" icon={<KeyRound size={15} color="var(--primary)"/>}>
             <ApiAccessPanel />
           </SectionCard>
         </div>
+        )}
 
+        {tab === "integrations" && (
+        <div style={{ animation: "fadeUp 0.35s ease both" }}>
+          <MomoIntegrationsPanel />
+        </div>
+        )}
+
+        {tab === "security" && (
+        <>
         <div style={{ animation: "fadeUp 0.45s ease 0.15s both" }}>
           <SectionCard title="Change Password" icon={<Lock size={15} color="var(--primary)"/>}>
             {pwSaved && <Alert type="success" message="Password updated successfully."/>}
@@ -462,6 +515,8 @@ export default function SettingsPage() {
             </button>
           </div>
         </div>
+        </>
+        )}
 
       </div>
 
