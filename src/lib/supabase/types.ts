@@ -283,7 +283,7 @@ type ComplianceSnapshotRow = {
   created_at:     string;
 };
 
-type CompanyMomoCredentialsRow = {
+export type CompanyMomoCredentialsRow = {
   id:                 string;
   company_id:         string;
   environment:        "sandbox" | "production";
@@ -557,3 +557,4 @@ export type DbNotification   = NotificationRow;
 export type DbComplianceSnapshot = ComplianceSnapshotRow;
 export type DbEmployeeOtp = EmployeeOtpRow;
 export type DbEmployeeChangeRequest = EmployeeChangeRequestRow;
+export type DbCompanyMomoCredentials = CompanyMomoCredentialsRow;
