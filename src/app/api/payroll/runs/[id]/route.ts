@@ -104,6 +104,8 @@ export async function GET(_req: NextRequest, ctx: RouteCtx) {
         branchName: branchNameFromJoin,
         disbursementExportedAt: run.disbursement_exported_at ?? null,
         disbursementExportMeta: run.disbursement_export_meta ?? {},
+        approvedBy: run.approved_by ?? null,
+        approvedAt: run.approved_at ?? null,
         draft,
         finalizedLines,
       },
@@ -197,6 +199,21 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx) {
     });
 
     const totals = computeDraftTotals(lines, exchangeRate);
+    const nowIso = new Date().toISOString();
+
+    const approvalPatch: Record<string, unknown> = {};
+    if (nextStatus === "approved" && currentStatus !== "approved") {
+      approvalPatch.approved_by = user.id;
+      approvalPatch.approved_at = nowIso;
+    } else if (
+      currentStatus === "approved" &&
+      (nextStatus === "draft" || nextStatus === "review")
+    ) {
+      approvalPatch.approved_by = null;
+      approvalPatch.approved_at = null;
+      approvalPatch.reopened_by = user.id;
+      approvalPatch.reopened_at = nowIso;
+    }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await (access.admin as any)
@@ -215,11 +232,14 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx) {
         total_income_tax: totals.totalIncomeTax,
         total_nasscorp: totals.totalNasscorp,
         draft_payload: draftPayload,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
+        ...approvalPatch,
       })
       .eq("id", id)
       .eq("company_id", access.companyId)
-      .select("id, period_label, pay_date, status, run_type, exchange_rate, updated_at")
+      .select(
+        "id, period_label, pay_date, status, run_type, exchange_rate, updated_at, approved_by, approved_at",
+      )
       .single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
