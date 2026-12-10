@@ -129,7 +129,7 @@ function EditableCell({
 
   if (isLocked) {
     return (
-      <span className="text-right block font-mono text-sm text-slate-400">
+      <span className="tabular-numbers text-right block font-mono text-sm text-slate-400">
         {prefix}{value.toFixed(decimals)}
       </span>
     );
@@ -139,7 +139,7 @@ function EditableCell({
     return (
       <input
         ref={inputRef}
-        className="w-full text-right font-mono text-sm bg-emerald-50 border border-emerald-400
+        className="tabular-numbers w-full text-right font-mono text-sm bg-emerald-50 border border-emerald-400
                    rounded px-2 py-0.5 focus:outline-none focus:ring-2 focus:ring-emerald-500"
         value={localVal}
         onChange={(e) => setLocalVal(e.target.value)}
@@ -156,7 +156,7 @@ function EditableCell({
   return (
     <button
       onClick={() => { setLocalVal(String(value)); setEditing(true); }}
-      className="w-full text-right font-mono text-sm text-slate-700 hover:bg-emerald-50
+      className="tabular-numbers w-full text-right font-mono text-sm text-slate-700 hover:bg-emerald-50
                  hover:text-emerald-800 rounded px-2 py-0.5 transition-colors cursor-text"
     >
       {prefix}{value.toFixed(decimals)}
@@ -271,7 +271,7 @@ function buildColumns(
         const calc = c.row.original.calc;
         const sym = c.row.original.currency === "USD" ? "$" : "L$";
         return (
-          <span className="block text-right font-mono text-sm font-semibold text-slate-700">
+          <span className="tabular-numbers block text-right font-mono text-sm font-semibold text-slate-700">
             {calc ? `${sym}${calc.grossPay.toFixed(2)}` : "—"}
           </span>
         );
@@ -285,7 +285,7 @@ function buildColumns(
         const calc = c.row.original.calc;
         const sym = c.row.original.currency === "USD" ? "$" : "L$";
         return (
-          <span className="block text-right font-mono text-sm text-orange-600">
+          <span className="tabular-numbers block text-right font-mono text-sm text-orange-600">
             {calc ? `${sym}${calc.nasscorp.employeeContribution.toFixed(2)}` : "—"}
           </span>
         );
@@ -300,7 +300,7 @@ function buildColumns(
         const sym = c.row.original.currency === "USD" ? "$" : "L$";
         return (
           <div className="text-right">
-            <span className="font-mono text-sm text-red-600">
+            <span className="tabular-numbers font-mono text-sm text-red-600">
               {calc ? `${sym}${calc.Paye.taxInBase.toFixed(2)}` : "—"}
             </span>
             {calc && calc.Paye.effectiveRate > 0 && (
@@ -320,7 +320,7 @@ function buildColumns(
         const calc = c.row.original.calc;
         const sym = c.row.original.currency === "USD" ? "$" : "L$";
         return (
-          <span className="block text-right font-mono text-sm font-bold text-emerald-700">
+          <span className="tabular-numbers block text-right font-mono text-sm font-bold text-emerald-700">
             {calc ? `${sym}${calc.netPay.toFixed(2)}` : "—"}
           </span>
         );

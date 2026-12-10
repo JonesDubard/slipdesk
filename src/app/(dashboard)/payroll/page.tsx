@@ -75,6 +75,25 @@ interface SavedRun {
   employeeCount:number; totalGross:number; totalNet:number;
   totalTax:number; totalNasscorp:number; exchangeRate:number;
   lines:PayRunLine[]; createdAt:string;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  approvedByLabel?: string;
+}
+
+function formatApprovalAttribution(label: string, approvedAt?: string | null): string {
+  if (approvedAt) {
+    const d = new Date(approvedAt);
+    if (!Number.isNaN(d.getTime())) {
+      return `Approved by ${label} on ${d.toLocaleString("en-LR", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })}`;
+    }
+  }
+  return `Approved by ${label}`;
 }
 
 interface PdfCompany {
@@ -612,17 +631,17 @@ function EditableCell({value,lineId,field,isLocked,dispatch,prefix="",decimals=2
     setEditing(false);
   },[local,lineId,field,value,dispatch]);
 
-  if(isLocked) return <span style={{display:"block",textAlign:"right",fontFamily:"'DM Mono',monospace",fontSize:12,color:"var(--muted-foreground)"}}>{prefix}{value.toFixed(decimals)}</span>;
+  if(isLocked) return <span style={{display:"block",textAlign:"right",fontFamily:"'DM Mono',monospace",fontSize:12,color:"var(--muted-foreground)",fontVariantNumeric:"tabular-nums"}}>{prefix}{value.toFixed(decimals)}</span>;
   if(editing) return(
     <input autoFocus value={local}
-      style={{width:"100%",textAlign:"right",fontFamily:"'DM Mono',monospace",fontSize:12,background:"color-mix(in oklch, var(--primary) 15%, transparent)",border:"1px solid var(--primary)",borderRadius:6,padding:"3px 6px",color:"var(--foreground)",outline:"none"}}
+      style={{width:"100%",textAlign:"right",fontFamily:"'DM Mono',monospace",fontSize:12,background:"color-mix(in oklch, var(--primary) 15%, transparent)",border:"1px solid var(--primary)",borderRadius:6,padding:"3px 6px",color:"var(--foreground)",outline:"none",fontVariantNumeric:"tabular-nums"}}
       onChange={e=>setLocal(e.target.value)}
       onBlur={commit}
       onKeyDown={e=>{if(e.key==="Enter") commit(); if(e.key==="Escape"){setLocal(String(value));setEditing(false);}}}/>
   );
   return(
     <button onClick={()=>{setLocal(String(value));setEditing(true);}}
-      style={{width:"100%",textAlign:"right",fontFamily:"'DM Mono',monospace",fontSize:12,color:"var(--muted-foreground)",background:"transparent",border:"1px solid transparent",borderRadius:6,padding:"3px 6px",cursor:"text",transition:"all 0.12s"}}
+      style={{width:"100%",textAlign:"right",fontFamily:"'DM Mono',monospace",fontSize:12,color:"var(--muted-foreground)",background:"transparent",border:"1px solid transparent",borderRadius:6,padding:"3px 6px",cursor:"text",transition:"all 0.12s",fontVariantNumeric:"tabular-nums"}}
       onMouseEnter={e=>{e.currentTarget.style.background="color-mix(in oklch, var(--primary) 12%, transparent)";e.currentTarget.style.color="var(--primary)";e.currentTarget.style.borderColor="color-mix(in oklch, var(--primary) 40%, transparent)";}}
       onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="var(--muted-foreground)";e.currentTarget.style.borderColor="transparent";}}>
       {prefix}{value.toFixed(decimals)}
@@ -652,7 +671,7 @@ function RunSummary({lines,exchangeRate}:{lines:PayRunLine[];exchangeRate:number
         ].map(item=>(
           <div key={item.label} style={{textAlign:"center"}}>
             <p style={{fontSize:10,color:"var(--muted-foreground)",fontFamily:"'DM Mono',monospace",textTransform:"uppercase",letterSpacing:"0.06em",margin:"0 0 3px"}}>{item.label}</p>
-            <p style={{fontSize:14,fontWeight:800,fontFamily:"'DM Mono',monospace",color:item.color,margin:0}}>{item.value}</p>
+            <p style={{fontSize:14,fontWeight:800,fontFamily:"'DM Mono',monospace",color:item.color,margin:0,fontVariantNumeric:"tabular-nums"}}>{item.value}</p>
           </div>
         ))}
       </div>
@@ -755,6 +774,8 @@ export default function PayrollPage() {
   const [payRunId, setPayRunId] = useState<string | null>(null);
   const [draftLoaded, setDraftLoaded] = useState(false);
   const [disbursementExportedAt, setDisbursementExportedAt] = useState<string | null>(null);
+  const [approvedAt, setApprovedAt] = useState<string | null>(null);
+  const [approvedByLabel, setApprovedByLabel] = useState<string | null>(null);
   const [exportingProvider, setExportingProvider] = useState<"mtn_momo" | "orange_money" | null>(null);
   const [branchId, setBranchId] = useState<string | null>(null);
   const [branchName, setBranchName] = useState<string | null>(null);
@@ -795,26 +816,78 @@ export default function PayrollPage() {
         .order("created_at", { ascending: false })
         .limit(20);
       if (!data) return;
+
+      const approverIds = [
+        ...new Set(
+          data
+            .map((r: { approved_by?: string | null }) => r.approved_by)
+            .filter((id: string | null | undefined): id is string => Boolean(id)),
+        ),
+      ];
+      const emailById = new Map<string, string>();
+      if (approverIds.length) {
+        const { data: profiles } = await (supabase as any)
+          .from("profiles")
+          .select("id, email")
+          .in("id", approverIds);
+        for (const p of profiles ?? []) {
+          if (p?.id && p?.email) emailById.set(p.id, String(p.email));
+        }
+      }
+
       setHistory(
-        data.map((r: any) => ({
-          id: r.id,
-          periodLabel: r.period_label,
-          payDate: r.pay_date,
-          status: r.status,
-          employeeCount: r.employee_count,
-          totalGross: r.total_gross,
-          totalNet: r.total_net,
-          totalTax: r.total_income_tax,
-          totalNasscorp: r.total_nasscorp,
-          exchangeRate: r.exchange_rate,
-          lines: [],
-          createdAt: r.created_at,
-        }))
+        data.map((r: any) => {
+          const approvedBy = r.approved_by ?? null;
+          const approvedAtVal = r.approved_at ?? null;
+          const approvedByLabel = approvedBy
+            ? emailById.get(approvedBy) || "System Admin"
+            : "System Admin";
+          return {
+            id: r.id,
+            periodLabel: r.period_label,
+            payDate: r.pay_date,
+            status: r.status,
+            employeeCount: r.employee_count,
+            totalGross: r.total_gross,
+            totalNet: r.total_net,
+            totalTax: r.total_income_tax,
+            totalNasscorp: r.total_nasscorp,
+            exchangeRate: r.exchange_rate,
+            lines: [],
+            createdAt: r.created_at,
+            approvedBy,
+            approvedAt: approvedAtVal,
+            approvedByLabel,
+          };
+        }),
       );
     }
     loadHistory();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function resolveApproverLabel(userId: string | null | undefined): Promise<string> {
+    if (!userId) return "System Admin";
+    try {
+      const { data } = await (supabase as any)
+        .from("profiles")
+        .select("email")
+        .eq("id", userId)
+        .maybeSingle();
+      const email = String(data?.email ?? "").trim();
+      return email || "System Admin";
+    } catch {
+      return "System Admin";
+    }
+  }
+
+  async function applyApprovalAttribution(
+    approvedBy: string | null | undefined,
+    approvedAtVal: string | null | undefined,
+  ) {
+    setApprovedAt(approvedAtVal ?? null);
+    setApprovedByLabel(await resolveApproverLabel(approvedBy));
+  }
 
   // ═══ USAGE FETCHING (inside component, once per company / tier change) ═══
   useEffect(() => {
@@ -856,7 +929,7 @@ export default function PayrollPage() {
 
   useEffect(() => {
     if (draftLoaded || initializing) return;
-    void loadActivePayrollDraft().then((draft) => {
+    void loadActivePayrollDraft().then(async (draft) => {
       setDraftLoaded(true);
       if (!draft) return;
       setPayRunId(draft.payRunId);
@@ -869,6 +942,7 @@ export default function PayrollPage() {
       setBranchId(draft.branchId ?? null);
       setBranchName(draft.branchName ?? null);
       setDisbursementExportedAt(draft.disbursementExportedAt);
+      await applyApprovalAttribution(draft.approvedBy, draft.approvedAt);
       if (draft.lines.length) dispatch({ type: "SET_ROWS", rows: draft.lines });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -918,6 +992,7 @@ export default function PayrollPage() {
       setStatus(draft.status);
       setRunStarted(draft.runStarted);
       setDisbursementExportedAt(draft.disbursementExportedAt);
+      await applyApprovalAttribution(draft.approvedBy, draft.approvedAt);
       if (draft.lines.length) {
         dispatch({ type: "SET_ROWS", rows: draft.lines });
       } else {
@@ -929,6 +1004,8 @@ export default function PayrollPage() {
       setRunStarted(false);
       setStatus("draft");
       setDisbursementExportedAt(null);
+      setApprovedAt(null);
+      setApprovedByLabel(null);
     }
   }
 
@@ -1119,6 +1196,14 @@ export default function PayrollPage() {
     const prevStatus = status;
     setStatus(next);
 
+    if (next === "approved") {
+      setApprovedAt(new Date().toISOString());
+      void (async () => {
+        const { data: auth } = await supabase.auth.getUser();
+        setApprovedByLabel(auth.user?.email?.trim() || "System Admin");
+      })();
+    }
+
     if (payRunId && next !== "paid") {
       void patchPayrollRunStatus(payRunId, next, {
         periodLabel,
@@ -1250,6 +1335,8 @@ export default function PayrollPage() {
             exchangeRate: FX,
             lines: [...lines],
             createdAt: new Date().toISOString(),
+            approvedAt,
+            approvedByLabel: approvedByLabel || "System Admin",
           },
           ...prev,
         ]);
@@ -1301,6 +1388,8 @@ export default function PayrollPage() {
       return;
     }
     setStatus("review");
+    setApprovedAt(null);
+    setApprovedByLabel(null);
     if (payRunId) {
       void patchPayrollRunStatus(payRunId, "review", {
         periodLabel,
@@ -1325,6 +1414,8 @@ export default function PayrollPage() {
     dispatch({ type: "CLEAR" });
     setPayRunId(null);
     setDisbursementExportedAt(null);
+    setApprovedAt(null);
+    setApprovedByLabel(null);
     setDraftLoaded(true);
     setBranchId(null);
     setBranchName(null);
@@ -1538,7 +1629,7 @@ export default function PayrollPage() {
         cell: (c) => {
           const sym = c.row.original.currency === "USD" ? "$" : "L$";
           return (
-            <span style={{ display: "block", textAlign: "right", fontFamily: "'DM Mono',monospace", fontSize: 12, fontWeight: 700, color: "var(--foreground)" }}>
+            <span style={{ display: "block", textAlign: "right", fontFamily: "'DM Mono',monospace", fontSize: 12, fontWeight: 700, color: "var(--foreground)", fontVariantNumeric: "tabular-nums" }}>
               {c.row.original.calc ? `${sym}${c.row.original.calc.grossPay.toFixed(2)}` : "—"}
             </span>
           );
@@ -1551,7 +1642,7 @@ export default function PayrollPage() {
         cell: (c) => {
           const sym = c.row.original.currency === "USD" ? "$" : "L$";
           return (
-            <span style={{ display: "block", textAlign: "right", fontFamily: "'DM Mono',monospace", fontSize: 12, color: "var(--destructive)" }}>
+            <span style={{ display: "block", textAlign: "right", fontFamily: "'DM Mono',monospace", fontSize: 12, color: "var(--destructive)", fontVariantNumeric: "tabular-nums" }}>
               {c.row.original.calc ? `${sym}${c.row.original.calc.Paye.taxInBase.toFixed(2)}` : "—"}
             </span>
           );
@@ -1564,7 +1655,7 @@ export default function PayrollPage() {
         cell: (c) => {
           const sym = c.row.original.currency === "USD" ? "$" : "L$";
           return (
-            <span style={{ display: "block", textAlign: "right", fontFamily: "'DM Mono',monospace", fontSize: 13, fontWeight: 800, color: "var(--primary)" }}>
+            <span style={{ display: "block", textAlign: "right", fontFamily: "'DM Mono',monospace", fontSize: 13, fontWeight: 800, color: "var(--primary)", fontVariantNumeric: "tabular-nums" }}>
               {c.row.original.calc ? `${sym}${c.row.original.calc.netPay.toFixed(2)}` : "—"}
             </span>
           );
@@ -2236,12 +2327,27 @@ export default function PayrollPage() {
                             color: "var(--muted-foreground)",
                             margin: 0,
                             fontFamily: "'DM Mono',monospace",
+                            fontVariantNumeric: "tabular-nums",
                           }}
                         >
                           {run.employeeCount} emp · Net $
                           {run.totalNet.toLocaleString("en-US", {
                             minimumFractionDigits: 2,
                           })}
+                        </p>
+                        <p
+                          style={{
+                            fontSize: 10,
+                            color: "var(--muted-foreground)",
+                            margin: "3px 0 0",
+                            fontFamily: "'DM Mono',monospace",
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {formatApprovalAttribution(
+                            run.approvedByLabel || "System Admin",
+                            run.approvedAt,
+                          )}
                         </p>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
@@ -2463,12 +2569,27 @@ export default function PayrollPage() {
             Draft not saved to the server — leaving this page will reset payroll.
           </p>
         )}
-        {status === "approved" && (
+        {(status === "approved" || status === "paid") && (
           <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
-            <span style={{ fontSize: 11.5, color: "var(--muted-foreground)", display: "flex", alignItems: "center", gap: 6 }}>
-              <Lock size={12} /> Approved runs are locked. Figures can only change after a reopen.
-            </span>
-            {can(role, "payroll:reopen") && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+              <span style={{ fontSize: 11.5, color: "var(--muted-foreground)", display: "flex", alignItems: "center", gap: 6 }}>
+                <Lock size={12} />
+                {status === "approved"
+                  ? "Approved runs are locked. Figures can only change after a reopen."
+                  : "This pay run is paid and locked."}
+              </span>
+              <span
+                style={{
+                  fontSize: 11,
+                  color: "var(--muted-foreground)",
+                  fontFamily: "'DM Mono',monospace",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                {formatApprovalAttribution(approvedByLabel || "System Admin", approvedAt)}
+              </span>
+            </div>
+            {status === "approved" && can(role, "payroll:reopen") && (
               <button onClick={reopenRun} style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 14px", borderRadius: 9, background: "color-mix(in oklch, var(--warning) 12%, transparent)", color: "var(--warning)", fontSize: 12, fontWeight: 700, border: "1px solid color-mix(in oklch, var(--warning) 35%, transparent)", cursor: "pointer" }}>
                 <RefreshCw size={12} /> Reopen for editing
               </button>
@@ -2507,7 +2628,14 @@ export default function PayrollPage() {
 
             <ol style={{ margin: "14px 0 0", paddingLeft: 18, fontSize: 12.5, lineHeight: 1.55, color: "rgba(230,241,255,0.88)" }}>
               <li>
-                Review recipients — MTN MoMo: <strong>{momoLineCounts.mtn}</strong>, Orange Money: <strong>{momoLineCounts.orange}</strong>
+                Review recipients — MTN MoMo:{" "}
+                <strong style={{ fontFamily: "'DM Mono',monospace", fontVariantNumeric: "tabular-nums" }}>
+                  {momoLineCounts.mtn}
+                </strong>
+                , Orange Money:{" "}
+                <strong style={{ fontFamily: "'DM Mono',monospace", fontVariantNumeric: "tabular-nums" }}>
+                  {momoLineCounts.orange}
+                </strong>
                 {momoLineCounts.mobile === 0 && " (bank/cash only — CSV buttons stay disabled)."}
               </li>
               <li>Download the provider CSV{status === "paid" ? " (re-download for reconciliation)" : ""}.</li>
@@ -2978,6 +3106,7 @@ export default function PayrollPage() {
                       color: "var(--muted-foreground)",
                       margin: 0,
                       fontFamily: "'DM Mono',monospace",
+                      fontVariantNumeric: "tabular-nums",
                     }}
                   >
                     {run.employeeCount} emp · Gross $
@@ -2989,6 +3118,20 @@ export default function PayrollPage() {
                     {run.totalNasscorp
                       ? ` · NASC $${run.totalNasscorp.toLocaleString("en-US", { minimumFractionDigits: 2 })}`
                       : ""}
+                  </p>
+                  <p
+                    style={{
+                      fontSize: 10,
+                      color: "var(--muted-foreground)",
+                      margin: "4px 0 0",
+                      fontFamily: "'DM Mono',monospace",
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    {formatApprovalAttribution(
+                      run.approvedByLabel || "System Admin",
+                      run.approvedAt,
+                    )}
                   </p>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>

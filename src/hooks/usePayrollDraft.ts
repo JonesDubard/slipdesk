@@ -160,6 +160,8 @@ export async function loadActivePayrollDraft(branchId?: string | null): Promise<
   branchName: string | null;
   disbursementExportedAt: string | null;
   disbursementExportMeta: Record<string, unknown>;
+  approvedBy: string | null;
+  approvedAt: string | null;
 } | null> {
   const params = new URLSearchParams({ active: "true" });
   // undefined = most recent draft in any branch scope (used on first mount).
@@ -192,6 +194,8 @@ export async function loadActivePayrollDraft(branchId?: string | null): Promise<
     branchName: run.branchName ?? null,
     disbursementExportedAt: run.disbursementExportedAt ?? null,
     disbursementExportMeta: run.disbursementExportMeta ?? {},
+    approvedBy: run.approvedBy ?? null,
+    approvedAt: run.approvedAt ?? null,
   };
 }
 

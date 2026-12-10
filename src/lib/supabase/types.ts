@@ -107,6 +107,7 @@ type PayRunRow = {
   locked_at?:        string | null;
   archived_at?:      string | null;
   approved_by?:      string | null;
+  approved_at?:      string | null;
   reopened_by?:      string | null;
   reopened_at?:      string | null;
   draft_payload?:    Record<string, unknown> | null;
