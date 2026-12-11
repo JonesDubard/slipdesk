@@ -127,7 +127,7 @@ function LoginForm() {
       }
       const boot = await bootstrapAccount({ inviteToken: inviteToken || undefined });
       if (!boot.ok) { setError(boot.error ?? "Account setup failed"); setLoading(false); return; }
-      router.push(boot.isPlatformAdmin ? "/admin/partners" : "/dashboard");
+      router.push(boot.isPlatformAdmin ? "/admin" : "/dashboard");
       router.refresh();
     } else {
       const { data, error: err } = await supabase.auth.signUp({
@@ -152,7 +152,7 @@ function LoginForm() {
           inviteToken: inviteToken || undefined,
         });
         if (!boot.ok) { setError(boot.error ?? "Account setup failed"); setLoading(false); return; }
-        router.push(boot.isPlatformAdmin ? "/admin/partners" : "/dashboard");
+        router.push(boot.isPlatformAdmin ? "/admin" : "/dashboard");
         router.refresh();
         return;
       }

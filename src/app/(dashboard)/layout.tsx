@@ -156,6 +156,7 @@ function SidebarContent({ onClose }: { onClose: () => void }) {
   }
 
   const adminNavItems = isPlatformAdmin && !inPartnerShell ? [
+    { href: "/admin", label: "Admin: Overview", icon: LayoutDashboard },
     { href: "/admin/payments", label: "Admin: Payments", icon: CreditCard },
     { href: "/admin/partners", label: "Admin: Partners", icon: Handshake },
     { href: "/admin/invite", label: "Admin: Invite", icon: UserCog },
@@ -167,7 +168,7 @@ function SidebarContent({ onClose }: { onClose: () => void }) {
   const homeHref = inPartnerShell
     ? "/partner"
     : inAdminShell
-      ? "/admin/partners"
+      ? "/admin"
       : "/dashboard";
 
   return (
@@ -602,11 +603,11 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       }
       return;
     }
-    // Platform admins without a company land on the admin partners console.
+    // Platform admins without a company land on the admin overview.
     if (!loading && user && isPlatformAdmin && !company.id && !isAccountManager) {
       const path = window.location.pathname;
       if (!path.startsWith("/admin") && path !== "/settings" && !path.startsWith("/settings/")) {
-        router.replace("/admin/partners");
+        router.replace("/admin");
       }
       return;
     }
