@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Users, TrendingUp, AlertTriangle, CheckCircle2,
   ArrowRight, Play, FileText, Building2, X, Sparkles,
@@ -12,6 +13,8 @@ import { calculatePayroll } from "@/lib/slipdesk-payroll-engine";
 import { calculateMonthlyFee, getPricingTier, TIERED_PRICING } from "@/lib/billing";
 import { PLAN_LABELS } from "@/lib/plan-features";
 import { can } from "@/lib/rbac";
+import { isDesignatedPlatformAdmin, isPlatformAdminRole } from "@/lib/auth/platform-admin";
+import { createClient } from "@/lib/supabase/client";
 
 const EXCHANGE_RATE = 185.44;
 
@@ -105,7 +108,36 @@ function StatCard({
 }
 
 export default function DashboardPage() {
-  const { employees, company, loading, initializing, role, companyResolutionError } = useApp();
+  const router = useRouter();
+  const { employees, company, loading, initializing, role, user, companyResolutionError } = useApp();
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setIsPlatformAdmin(false);
+      return;
+    }
+    if (isDesignatedPlatformAdmin(user.email)) {
+      setIsPlatformAdmin(true);
+      return;
+    }
+    const supabase = createClient();
+    supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .limit(1)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .then(({ data }: any) => {
+        setIsPlatformAdmin(isPlatformAdminRole(data?.[0]?.role));
+      });
+  }, [user]);
+
+  useEffect(() => {
+    if (!initializing && !loading && isPlatformAdmin && !company?.id) {
+      router.replace("/admin/partners");
+    }
+  }, [initializing, loading, isPlatformAdmin, company?.id, router]);
   const canManageCompany = can(role, "company:manage");
   const canAddEmployees = can(role, "employee:create");
 
@@ -163,6 +195,13 @@ export default function DashboardPage() {
 
   // ── No linked organization — never offer owner company creation ──────────────
   if (!initializing && !company?.id) {
+    if (isPlatformAdmin) {
+      return (
+        <div style={{ padding: "32px", minHeight: "100vh", background: "var(--background)", fontFamily: "'DM Sans',sans-serif" }}>
+          <p style={{ color: "var(--muted-foreground)", fontSize: 13 }}>Opening admin console…</p>
+        </div>
+      );
+    }
     return (
       <div style={{ padding: "32px", minHeight: "100vh", background: "var(--background)", fontFamily: "'DM Sans',sans-serif" }}>
         <div style={{ marginBottom: 28 }}>

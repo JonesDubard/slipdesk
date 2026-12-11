@@ -3,7 +3,7 @@ export async function bootstrapAccount(opts?: {
   companyName?: string;
   lraTin?: string;
   inviteToken?: string;
-}): Promise<{ ok: boolean; error?: string }> {
+}): Promise<{ ok: boolean; error?: string; isPlatformAdmin?: boolean }> {
   try {
     const res = await fetch("/api/auth/bootstrap", {
       method: "POST",
@@ -18,7 +18,10 @@ export async function bootstrapAccount(opts?: {
     if (!res.ok) {
       return { ok: false, error: data.error ?? "Account setup failed" };
     }
-    return { ok: true };
+    return {
+      ok: true,
+      isPlatformAdmin: Boolean(data.isPlatformAdmin),
+    };
   } catch {
     return { ok: false, error: "Could not reach the server" };
   }

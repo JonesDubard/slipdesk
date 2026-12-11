@@ -57,8 +57,18 @@ export async function bootstrapUserAccount(
     await db(admin).from("profiles").update({ role: "admin" }).eq("id", user.id);
   }
 
-  const role = designatedAdmin ? "admin" : (profile?.role ?? "member");
-  if (isPlatformAdminRole(role)) {
+  // Re-read role after insert/update so designated admins and DB-promoted
+  // admins are not judged from a stale pre-write profile row.
+  const { data: freshProfile } = await db(admin)
+    .from("profiles")
+    .select("id, role, company_id, email")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const role = designatedAdmin
+    ? "admin"
+    : String(freshProfile?.role ?? profile?.role ?? "member");
+  if (designatedAdmin || isPlatformAdminRole(role)) {
     return { ok: true, isPlatformAdmin: true };
   }
 
@@ -108,7 +118,9 @@ export async function bootstrapUserAccount(
   const ownedList = (ownedRows ?? []) as { id: string; name?: string | null }[];
   const choice = chooseCompanyForUser({
     owned: ownedList.map((row) => ({ id: row.id, name: row.name ?? "" })),
-    profileCompanyId: (profile?.company_id as string | null) ?? null,
+    profileCompanyId: (freshProfile?.company_id as string | null)
+      ?? (profile?.company_id as string | null)
+      ?? null,
     ownershipIncomplete: ownershipListIncomplete(ownedList.length),
     memberships: (membershipRows ?? []).map((row: { company_id: string; role?: string | null }) => ({
       companyId: row.company_id,

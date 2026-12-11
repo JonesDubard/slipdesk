@@ -96,6 +96,8 @@ describe("platform admin", () => {
   it("recognises admin and super_admin roles", () => {
     expect(isPlatformAdminRole("admin")).toBe(true);
     expect(isPlatformAdminRole("super_admin")).toBe(true);
+    expect(isPlatformAdminRole("Admin")).toBe(true);
+    expect(isPlatformAdminRole(" SUPER_ADMIN ")).toBe(true);
     expect(isPlatformAdminRole("member")).toBe(false);
   });
 
