@@ -135,7 +135,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!initializing && !loading && isPlatformAdmin && !company?.id) {
-      router.replace("/admin/partners");
+      router.replace("/admin");
     }
   }, [initializing, loading, isPlatformAdmin, company?.id, router]);
   const canManageCompany = can(role, "company:manage");

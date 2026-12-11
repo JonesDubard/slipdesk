@@ -42,7 +42,7 @@ async function finishConfirmedUser(
   }
   const dest =
     boot.isPlatformAdmin && !next.startsWith("/admin")
-      ? "/admin/partners"
+      ? "/admin"
       : next;
   return NextResponse.redirect(`${origin}${dest}`);
 }
