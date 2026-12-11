@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Users, FileText, Settings,
   LogOut, ChevronRight, Bell, Menu, X, CreditCard, Loader,
   BarChart3, ShieldCheck, FileBarChart, ScrollText, UserCog, Network, CalendarDays,
-  Clock, AlertTriangle, CheckCircle2, Info, Handshake,
+  Clock, AlertTriangle, CheckCircle2, Info, Handshake, ArrowLeft, LayoutGrid,
 } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { AppProvider, useApp } from "@/context/AppContext";
@@ -82,7 +82,9 @@ function SidebarContent({ onClose }: { onClose: () => void }) {
   const pathname = usePathname();
   const { employees, company, user, role, signOut, loading, companyResolutionError } = useApp();
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const [isAccountManager, setIsAccountManager] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [leavingPartner, setLeavingPartner] = useState(false);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -104,7 +106,32 @@ function SidebarContent({ onClose }: { onClose: () => void }) {
       });
   }, [user]);
 
-  const navItems = visibleNavItems(company.subscriptionTier, company.billingBypass, role);
+  useEffect(() => {
+    if (!user?.id) {
+      setIsAccountManager(false);
+      return;
+    }
+    const supabase = createClient();
+    supabase
+      .from("account_managers")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .limit(1)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .then(({ data }: any) => {
+        setIsAccountManager(Boolean(data?.[0]?.id));
+      });
+  }, [user]);
+
+  const inPartnerShell = isAccountManager && !company.id;
+  const partnerNavItems = [
+    { href: "/partner", label: "Partner Dashboard", icon: LayoutGrid },
+    { href: "/settings", label: "My Profile", icon: Settings },
+  ];
+  const navItems = inPartnerShell
+    ? []
+    : visibleNavItems(company.subscriptionTier, company.billingBypass, role);
 
   const activeCount    = employees.filter((e) => e.isActive).length;
   const companyName    = companyDisplayName(company.name, Boolean(company.id));
@@ -117,17 +144,29 @@ function SidebarContent({ onClose }: { onClose: () => void }) {
     void performSignOut(signOut);
   }
 
-  const adminNavItems = isPlatformAdmin ? [
+  async function handleBackToPartner() {
+    setLeavingPartner(true);
+    try {
+      await fetch("/api/partner/leave", { method: "POST" });
+    } catch {
+      /* still return to partner shell */
+    }
+    window.location.assign("/partner");
+  }
+
+  const adminNavItems = isPlatformAdmin && !inPartnerShell ? [
     { href: "/admin/payments", label: "Admin: Payments", icon: CreditCard },
     { href: "/admin/partners", label: "Admin: Partners", icon: Handshake },
     { href: "/admin/invite", label: "Admin: Invite", icon: UserCog },
   ] : [];
 
+  const homeHref = inPartnerShell ? "/partner" : "/dashboard";
+
   return (
     <div className="flex flex-col h-full">
       {/* Logo */}
       <div className="px-5 py-5 border-b border-white/10">
-        <Link href="/dashboard" className="flex items-center gap-2.5" onClick={onClose}>
+        <Link href={homeHref} className="flex items-center gap-2.5" onClick={onClose}>
           <div className="w-8 h-8 rounded-lg bg-[#50C878] flex items-center justify-center flex-shrink-0">
             <Image
               src="/Slipdesk_Logo_.png"
@@ -144,26 +183,67 @@ function SidebarContent({ onClose }: { onClose: () => void }) {
 
       {/* Company badge */}
       <div className="px-4 py-3 mx-3 mt-4 rounded-xl bg-white/5 border border-white/10">
-        <p className="text-white/40 text-[10px] font-mono uppercase tracking-widest mb-0.5">Company</p>
+        <p className="text-white/40 text-[10px] font-mono uppercase tracking-widest mb-0.5">
+          {inPartnerShell ? "Partner" : "Company"}
+        </p>
         {loading ? (
           <div className="h-4 w-32 bg-white/10 rounded animate-pulse mt-1" />
         ) : (
           <>
-            <p className="text-white text-sm font-medium truncate">{companyName}</p>
-            {companyResolutionError && !company.id ? (
+            <p className="text-white text-sm font-medium truncate">
+              {inPartnerShell ? (userEmail || "Account Manager") : companyName}
+            </p>
+            {companyResolutionError && !company.id && !inPartnerShell ? (
               <p className="text-white/70 text-[11px] leading-snug mt-1" title={companyResolutionError}>
                 {companyResolutionError}
               </p>
             ) : null}
-            <p className="text-white/40 text-xs font-mono">
-              {activeCount} active employee{activeCount !== 1 ? 's' : ''}
-            </p>
+            {!inPartnerShell && (
+              <p className="text-white/40 text-xs font-mono">
+                {activeCount} active employee{activeCount !== 1 ? 's' : ''}
+              </p>
+            )}
           </>
         )}
       </div>
 
       {/* Nav */}
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        {isAccountManager && company.id && (
+          <button
+            type="button"
+            onClick={() => void handleBackToPartner()}
+            disabled={leavingPartner}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all text-[#64FFDA] hover:bg-white/8 mb-2 border border-[#64FFDA]/30"
+          >
+            {leavingPartner ? (
+              <Loader className="w-4 h-4 flex-shrink-0 animate-spin" />
+            ) : (
+              <ArrowLeft className="w-4 h-4 flex-shrink-0" />
+            )}
+            Back to Partner Dashboard
+          </button>
+        )}
+
+        {inPartnerShell && partnerNavItems.map((item) => {
+          const active = pathname === item.href || pathname?.startsWith(item.href + '/');
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={onClose}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all
+                ${active
+                  ? 'bg-[#50C878] text-[#002147] font-semibold'
+                  : 'text-white/60 hover:text-white hover:bg-white/8'}`}
+            >
+              <item.icon className={`w-4 h-4 flex-shrink-0 ${active ? 'text-[#002147]' : ''}`} />
+              {item.label}
+              {active && <ChevronRight className="w-3 h-3 ml-auto text-[#002147]/60" />}
+            </Link>
+          );
+        })}
+
         {navItems.map((item) => {
           const active = pathname === item.href || pathname?.startsWith(item.href + '/');
           return (
@@ -429,11 +509,39 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
 function DashboardShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isAccountManager, setIsAccountManager] = useState(false);
   const pathname = usePathname() ?? "";
   const { user, loading, company, role } = useApp();
   const router = useRouter();
   const allowedNav = filterNavItems(company.subscriptionTier, company.billingBypass, role);
-  const screenAllowed = pathname === "" || pathIsVisible(pathname, allowedNav);
+  const inPartnerShell = isAccountManager && !company.id;
+  const partnerPathsAllowed =
+    pathname === "/partner" ||
+    pathname.startsWith("/partner/") ||
+    pathname === "/settings" ||
+    pathname.startsWith("/settings/");
+  const screenAllowed =
+    pathname === "" ||
+    (inPartnerShell ? partnerPathsAllowed : pathIsVisible(pathname, allowedNav)) ||
+    (isAccountManager && partnerPathsAllowed);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setIsAccountManager(false);
+      return;
+    }
+    const supabase = createClient();
+    supabase
+      .from("account_managers")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .limit(1)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .then(({ data }: any) => {
+        setIsAccountManager(Boolean(data?.[0]?.id));
+      });
+  }, [user]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -445,13 +553,21 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       router.replace("/portal");
       return;
     }
+    // Account Managers without an active client land on the partner dashboard.
+    if (!loading && user && isAccountManager && !company.id) {
+      const path = window.location.pathname;
+      if (path !== "/partner" && path !== "/settings" && !path.startsWith("/settings/")) {
+        router.replace("/partner");
+      }
+      return;
+    }
     // Account lock guard — redirect to billing with a lock flag
     // Billing page itself shows the locked UI, so we only block other routes
     if (!loading && user && company.isLocked) {
       const path = window.location.pathname;
       if (path !== "/billing") router.replace("/billing");
     }
-  }, [loading, user, company.isLocked, role, router]);
+  }, [loading, user, company.isLocked, company.id, role, router, isAccountManager]);
 
   if (loading) {
     return (
