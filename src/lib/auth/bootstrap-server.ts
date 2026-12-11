@@ -62,6 +62,22 @@ export async function bootstrapUserAccount(
     return { ok: true, isPlatformAdmin: true };
   }
 
+  // Partner Account Managers have no company of their own.
+  const metaRole = String(user.user_metadata?.role ?? "").trim();
+  if (metaRole === "account_manager") {
+    return { ok: true };
+  }
+  {
+    const { data: partnerRow, error: partnerErr } = await db(admin)
+      .from("account_managers")
+      .select("id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!partnerErr && partnerRow?.id) {
+      return { ok: true };
+    }
+  }
+
   // Pending team invite — join the inviter's company (never create a new one).
   const inviteToken = (opts?.inviteToken ?? "").trim()
     || String(user.user_metadata?.invite_token ?? "").trim();

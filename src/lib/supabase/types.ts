@@ -32,8 +32,19 @@ type CompanyRow = {
   brand_secondary_color?: string | null;
   email_footer?:          string | null;
   payslip_footer?:        string | null;
+  // ── Partner Account Manager (migration 0036) ──
+  account_manager_id?:    string | null;
   created_at:             string;
   updated_at:             string;
+};
+
+type AccountManagerRow = {
+  id:         string;
+  user_id:    string;
+  name:       string;
+  email:      string;
+  status:     "active" | "suspended";
+  created_at: string;
 };
 
 type EmployeeRow = {
@@ -308,6 +319,14 @@ export interface Database {
         Row:    CompanyRow;
         Insert: Omit<CompanyRow, "id" | "created_at" | "updated_at"> & { id?: string };
         Update: Partial<Omit<CompanyRow, "id" | "created_at" | "updated_at">>;
+      };
+      account_managers: {
+        Row:    AccountManagerRow;
+        Insert: Omit<AccountManagerRow, "id" | "created_at"> & {
+          id?: string;
+          status?: "active" | "suspended";
+        };
+        Update: Partial<Omit<AccountManagerRow, "id" | "created_at">>;
       };
       employees: {
         Row:    EmployeeRow;
