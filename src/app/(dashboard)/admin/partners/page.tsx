@@ -127,7 +127,7 @@ export default function AdminPartnersPage() {
         ok: true,
         text: data.inviteSent
           ? `Invitation sent to ${inviteEmail.trim()}.`
-          : `Linked existing user ${inviteEmail.trim()} as Account Manager.`,
+          : `Account Manager added: ${inviteEmail.trim()}.`,
       });
       setInviteName("");
       setInviteEmail("");

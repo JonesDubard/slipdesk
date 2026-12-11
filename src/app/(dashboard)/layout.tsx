@@ -138,7 +138,19 @@ function SidebarContent({ onClose }: { onClose: () => void }) {
   const companyName    = companyDisplayName(company.name, Boolean(company.id));
   const userEmail      = user?.email || '';
   const displayName    = company.name || userEmail.split('@')[0] || 'User';
-  const avatarLetters  = initials(displayName) || '?';
+
+  // Sidebar footer identity: admin / partner shells override company-derived labels.
+  let footerTitle = displayName;
+  let footerSubtitle = ROLE_LABELS[role];
+  if (isPlatformAdmin) {
+    footerTitle = "Platform Admin";
+    footerSubtitle = "Dubard Studio";
+  } else if (isAccountManager && !company.id) {
+    footerTitle = "Partner Dashboard";
+  } else if (isAccountManager && company.id) {
+    footerSubtitle = "Account Manager";
+  }
+  const avatarLetters = initials(footerTitle) || "?";
 
   function handleSignOut() {
     setSigningOut(true);
@@ -312,8 +324,8 @@ function SidebarContent({ onClose }: { onClose: () => void }) {
             <span className="text-[#50C878] text-xs font-bold">{avatarLetters}</span>
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-white text-sm font-medium truncate">{displayName}</p>
-            <p className="text-[#50C878] text-[11px] font-semibold truncate">{ROLE_LABELS[role]}</p>
+            <p className="text-white text-sm font-medium truncate">{footerTitle}</p>
+            <p className="text-[#50C878] text-[11px] font-semibold truncate">{footerSubtitle}</p>
             <p className="text-white/40 text-xs truncate font-mono">{userEmail}</p>
           </div>
         </div>

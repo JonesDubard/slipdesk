@@ -8,15 +8,19 @@ on:
 
 jobs:
   ci:
-    name: Typecheck, build, and RLS migration checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    name: Typecheck, build, RLS, and Playwright E2E
+    # Pin 24.04: ubuntu-latest is 26.04, which Playwright 1.52 cannot install Chromium on.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
 
     env:
-      # Dummy public env so Next build can compile client/server bundles.
+      # Local Supabase demo keys (must match `supabase start` defaults).
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54331
       NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
+      SUPABASE_SERVICE_ROLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU
       NEXT_PUBLIC_APP_URL: http://localhost:3000
+      E2E_BASE_URL: http://localhost:3000
+      SLIPDESK_ADMIN_EMAIL: e2e-admin@slipdesk.test
       NEXT_PUBLIC_SENTRY_DSN: ""
       NEXT_PUBLIC_SENTRY_ENABLED: "false"
       SENTRY_DSN: ""
@@ -74,8 +78,8 @@ jobs:
             local out
             out="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$file")"
             echo "$out"
-            # First result row must be PASS (scripts print PASS/FAIL in column 1).
-            if ! echo "$out" | grep -Eq '^[[:space:]]*PASS[[:space:]]*\|'; then
+            # Match PASS without piping into grep -q (pipefail + SIGPIPE falsely fails).
+            if ! grep -Eq '^[[:space:]]*PASS[[:space:]]*\|' <<<"$out"; then
               echo "::error::${label} verification did not report PASS"
               exit 1
             fi
@@ -86,3 +90,9 @@ jobs:
           run_check "0027" supabase/verification/0027_rbac_readonly_check.sql
           run_check "0028" supabase/verification/0028_readonly_check.sql
           run_check "0029" supabase/verification/0029_readonly_check.sql
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E
+        run: npx playwright test
