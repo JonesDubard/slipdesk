@@ -77,8 +77,8 @@ jobs:
             local out
             out="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$file")"
             echo "$out"
-            # First result row must be PASS (scripts print PASS/FAIL in column 1).
-            if ! echo "$out" | grep -Eq '^[[:space:]]*PASS[[:space:]]*\|'; then
+            # Match PASS without piping into grep -q (pipefail + SIGPIPE falsely fails).
+            if ! grep -Eq '^[[:space:]]*PASS[[:space:]]*\|' <<<"$out"; then
               echo "::error::${label} verification did not report PASS"
               exit 1
             fi
