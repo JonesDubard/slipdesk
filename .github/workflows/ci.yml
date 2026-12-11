@@ -9,7 +9,8 @@ on:
 jobs:
   ci:
     name: Typecheck, build, RLS, and Playwright E2E
-    runs-on: ubuntu-latest
+    # Pin 24.04: ubuntu-latest is 26.04, which Playwright 1.52 cannot install Chromium on.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
 
     env:
