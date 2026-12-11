@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Users, FileText, Settings,
   LogOut, ChevronRight, Bell, Menu, X, CreditCard, Loader,
   BarChart3, ShieldCheck, FileBarChart, ScrollText, UserCog, Network, CalendarDays,
-  Clock, AlertTriangle, CheckCircle2, Info,
+  Clock, AlertTriangle, CheckCircle2, Info, Handshake,
 } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { AppProvider, useApp } from "@/context/AppContext";
@@ -119,6 +119,7 @@ function SidebarContent({ onClose }: { onClose: () => void }) {
 
   const adminNavItems = isPlatformAdmin ? [
     { href: "/admin/payments", label: "Admin: Payments", icon: CreditCard },
+    { href: "/admin/partners", label: "Admin: Partners", icon: Handshake },
     { href: "/admin/invite", label: "Admin: Invite", icon: UserCog },
   ] : [];
 

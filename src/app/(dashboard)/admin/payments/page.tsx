@@ -24,8 +24,11 @@ type Payment = {
     subscription_tier:   string;
     subscription_status: string;
     is_locked:           boolean;   // ← Bug 3 fix: was missing
+    account_manager_id?: string | null;
   } | null;
 };
+
+type PartnerOption = { id: string; name: string; email: string };
 
 const fmt = (n: number) =>
   `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -159,6 +162,8 @@ export default function AdminPaymentsPage() {
   const [lockInput,    setLockInput]    = useState<Record<string, string>>({});
   const [toast,        setToast]        = useState<{ message: string; type: "success" | "error" } | null>(null);
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
+  const [partners,     setPartners]     = useState<PartnerOption[]>([]);
+  const [assignWorking, setAssignWorking] = useState<string | null>(null);
 
   const showToast = useCallback((message: string, type: "success" | "error") => {
     setToast({ message, type });
@@ -197,6 +202,23 @@ export default function AdminPaymentsPage() {
   }, [showToast]);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    void fetch("/api/admin/partners")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        const list = Array.isArray(data.partners) ? data.partners : [];
+        setPartners(
+          list.map((p: { id: string; name: string; email: string }) => ({
+            id: p.id,
+            name: p.name,
+            email: p.email,
+          })),
+        );
+      })
+      .catch(() => { /* partners optional on this page */ });
+  }, []);
 
   // ── Confirm ────────────────────────────────────────────────────────────────
   async function handleConfirm(paymentId: string) {
@@ -256,6 +278,47 @@ export default function AdminPaymentsPage() {
     } finally {
       setWorking(null);
       setRejectTarget(null);
+    }
+  }
+
+  // ── Assign Account Manager ─────────────────────────────────────────────────
+  async function handleAssignPartner(companyId: string, accountManagerId: string) {
+    setAssignWorking(companyId);
+    try {
+      const res = await fetch("/api/admin/partners/assign", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyId,
+          accountManagerId: accountManagerId || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(`Assign failed: ${data.error ?? "Unknown error"}`, "error");
+        return;
+      }
+      setPayments((prev) =>
+        prev.map((p) =>
+          p.company_id === companyId && p.companies
+            ? {
+                ...p,
+                companies: {
+                  ...p.companies,
+                  account_manager_id: accountManagerId || null,
+                },
+              }
+            : p,
+        ),
+      );
+      showToast(
+        accountManagerId ? "Account Manager assigned." : "Account Manager cleared.",
+        "success",
+      );
+    } catch {
+      showToast("Network error during assign.", "error");
+    } finally {
+      setAssignWorking(null);
     }
   }
 
@@ -471,7 +534,7 @@ export default function AdminPaymentsPage() {
                       </div>
                     </div>
 
-                    {/* Lock/unlock strip */}
+                    {/* Lock/unlock + Account Manager strip */}
                     <div style={{
                       marginTop: 16, paddingTop: 14, borderTop: "1px solid #F1F5F9",
                       display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap",
@@ -508,6 +571,34 @@ export default function AdminPaymentsPage() {
                           : isLocked ? <Unlock size={12} /> : <Lock size={12} />}
                         {isLocked ? "Unlock" : "Lock"}
                       </button>
+                      <span style={{ fontSize: 12, color: "#64748B", fontWeight: 600, flexShrink: 0 }}>
+                        Partner:
+                      </span>
+                      <select
+                        value={p.companies?.account_manager_id ?? ""}
+                        disabled={assignWorking === p.company_id}
+                        onChange={(e) => void handleAssignPartner(p.company_id, e.target.value)}
+                        style={{
+                          minWidth: 180,
+                          padding: "7px 12px",
+                          border: "1px solid #E2E8F0",
+                          borderRadius: 8,
+                          fontSize: 12,
+                          outline: "none",
+                          background: "#fff",
+                          color: "#0F172A",
+                        }}
+                      >
+                        <option value="">Unassigned</option>
+                        {partners.map((am) => (
+                          <option key={am.id} value={am.id}>
+                            {am.name}
+                          </option>
+                        ))}
+                      </select>
+                      {assignWorking === p.company_id && (
+                        <Loader2 size={12} style={{ animation: "spin 1s linear infinite", color: "#64748B" }} />
+                      )}
                     </div>
                   </div>
                 );

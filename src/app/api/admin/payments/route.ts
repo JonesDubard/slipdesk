@@ -23,23 +23,31 @@ export async function GET() {
 
   const admin = paymentsDb();
 
-  const baseSelect = `
-    id, amount, month, status, tier_requested,
-    receipt_note, created_at, rejected_reason,
-    company_id,
-    companies ( name, email, admin_email, subscription_tier, subscription_status, is_locked )
-  `;
+  const companyColsWithAm =
+    "name, email, admin_email, subscription_tier, subscription_status, is_locked, account_manager_id";
+  const companyCols =
+    "name, email, admin_email, subscription_tier, subscription_status, is_locked";
+
+  const paymentCols =
+    "id, amount, month, status, tier_requested, receipt_note, created_at, rejected_reason, company_id";
 
   let { data: payments, error } = await admin
     .from("payments")
-    .select(`${baseSelect}, receipt_url`)
+    .select(`${paymentCols}, receipt_url, companies ( ${companyColsWithAm} )`)
     .order("created_at", { ascending: false })
     .limit(100);
 
-  if (error?.message?.includes("receipt_url")) {
+  // Graceful fallbacks for older schemas (pre-receipt_url / pre-0036).
+  if (error?.message?.includes("receipt_url") || error?.message?.includes("account_manager_id")) {
+    const withAm = !error.message.includes("account_manager_id");
+    const cos = withAm ? companyColsWithAm : companyCols;
+    const withReceipt = !error.message.includes("receipt_url");
+    const select = withReceipt
+      ? `${paymentCols}, receipt_url, companies ( ${cos} )`
+      : `${paymentCols}, companies ( ${cos} )`;
     ({ data: payments, error } = await admin
       .from("payments")
-      .select(baseSelect)
+      .select(select)
       .order("created_at", { ascending: false })
       .limit(100));
   }
