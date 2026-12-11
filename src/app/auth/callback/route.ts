@@ -40,7 +40,11 @@ async function finishConfirmedUser(
     await supabase.auth.signOut();
     return NextResponse.redirect(`${origin}/login?error=invite_setup`);
   }
-  return NextResponse.redirect(`${origin}${next}`);
+  const dest =
+    boot.isPlatformAdmin && !next.startsWith("/admin")
+      ? "/admin/partners"
+      : next;
+  return NextResponse.redirect(`${origin}${dest}`);
 }
 
 export async function GET(request: Request) {

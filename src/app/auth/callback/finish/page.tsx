@@ -50,7 +50,7 @@ export default function AuthCallbackFinishPage() {
         router.replace("/login?error=invite_setup");
         return;
       }
-      router.replace("/dashboard");
+      router.replace(boot.isPlatformAdmin ? "/admin/partners" : "/dashboard");
       router.refresh();
     }
 

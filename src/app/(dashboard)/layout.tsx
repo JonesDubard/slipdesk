@@ -125,11 +125,12 @@ function SidebarContent({ onClose }: { onClose: () => void }) {
   }, [user]);
 
   const inPartnerShell = isAccountManager && !company.id;
+  const inAdminShell = isPlatformAdmin && !company.id && !inPartnerShell;
   const partnerNavItems = [
     { href: "/partner", label: "Partner Dashboard", icon: LayoutGrid },
     { href: "/settings", label: "My Profile", icon: Settings },
   ];
-  const navItems = inPartnerShell
+  const navItems = inPartnerShell || inAdminShell
     ? []
     : visibleNavItems(company.subscriptionTier, company.billingBypass, role);
 
@@ -158,9 +159,16 @@ function SidebarContent({ onClose }: { onClose: () => void }) {
     { href: "/admin/payments", label: "Admin: Payments", icon: CreditCard },
     { href: "/admin/partners", label: "Admin: Partners", icon: Handshake },
     { href: "/admin/invite", label: "Admin: Invite", icon: UserCog },
+    ...(inAdminShell
+      ? [{ href: "/settings", label: "Settings", icon: Settings }]
+      : []),
   ] : [];
 
-  const homeHref = inPartnerShell ? "/partner" : "/dashboard";
+  const homeHref = inPartnerShell
+    ? "/partner"
+    : inAdminShell
+      ? "/admin/partners"
+      : "/dashboard";
 
   return (
     <div className="flex flex-col h-full">
@@ -184,24 +192,31 @@ function SidebarContent({ onClose }: { onClose: () => void }) {
       {/* Company badge */}
       <div className="px-4 py-3 mx-3 mt-4 rounded-xl bg-white/5 border border-white/10">
         <p className="text-white/40 text-[10px] font-mono uppercase tracking-widest mb-0.5">
-          {inPartnerShell ? "Partner" : "Company"}
+          {inPartnerShell ? "Partner" : inAdminShell ? "Platform" : "Company"}
         </p>
         {loading ? (
           <div className="h-4 w-32 bg-white/10 rounded animate-pulse mt-1" />
         ) : (
           <>
             <p className="text-white text-sm font-medium truncate">
-              {inPartnerShell ? (userEmail || "Account Manager") : companyName}
+              {inPartnerShell
+                ? (userEmail || "Account Manager")
+                : inAdminShell
+                  ? (userEmail || "Platform Admin")
+                  : companyName}
             </p>
-            {companyResolutionError && !company.id && !inPartnerShell ? (
+            {companyResolutionError && !company.id && !inPartnerShell && !inAdminShell ? (
               <p className="text-white/70 text-[11px] leading-snug mt-1" title={companyResolutionError}>
                 {companyResolutionError}
               </p>
             ) : null}
-            {!inPartnerShell && (
+            {!inPartnerShell && !inAdminShell && (
               <p className="text-white/40 text-xs font-mono">
                 {activeCount} active employee{activeCount !== 1 ? 's' : ''}
               </p>
+            )}
+            {inAdminShell && (
+              <p className="text-white/40 text-xs font-mono">Platform Admin</p>
             )}
           </>
         )}
@@ -510,25 +525,51 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 function DashboardShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isAccountManager, setIsAccountManager] = useState(false);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const pathname = usePathname() ?? "";
   const { user, loading, company, role } = useApp();
   const router = useRouter();
   const allowedNav = filterNavItems(company.subscriptionTier, company.billingBypass, role);
   const inPartnerShell = isAccountManager && !company.id;
+  const inAdminShell = isPlatformAdmin && !company.id && !inPartnerShell;
   const partnerPathsAllowed =
     pathname === "/partner" ||
     pathname.startsWith("/partner/") ||
     pathname === "/settings" ||
     pathname.startsWith("/settings/");
+  const adminPathsAllowed =
+    pathname.startsWith("/admin") ||
+    pathname === "/settings" ||
+    pathname.startsWith("/settings/");
   const screenAllowed =
     pathname === "" ||
-    (inPartnerShell ? partnerPathsAllowed : pathIsVisible(pathname, allowedNav)) ||
-    (isAccountManager && partnerPathsAllowed);
+    (inPartnerShell
+      ? partnerPathsAllowed
+      : inAdminShell
+        ? adminPathsAllowed
+        : pathIsVisible(pathname, allowedNav)) ||
+    (isAccountManager && partnerPathsAllowed) ||
+    (isPlatformAdmin && adminPathsAllowed);
 
   useEffect(() => {
     if (!user?.id) {
       setIsAccountManager(false);
+      setIsPlatformAdmin(false);
       return;
+    }
+    if (isDesignatedPlatformAdmin(user.email)) {
+      setIsPlatformAdmin(true);
+    } else {
+      const supabase = createClient();
+      supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .limit(1)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .then(({ data }: any) => {
+          setIsPlatformAdmin(isPlatformAdminRole(data?.[0]?.role));
+        });
     }
     const supabase = createClient();
     supabase
@@ -561,13 +602,21 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       }
       return;
     }
+    // Platform admins without a company land on the admin partners console.
+    if (!loading && user && isPlatformAdmin && !company.id && !isAccountManager) {
+      const path = window.location.pathname;
+      if (!path.startsWith("/admin") && path !== "/settings" && !path.startsWith("/settings/")) {
+        router.replace("/admin/partners");
+      }
+      return;
+    }
     // Account lock guard — redirect to billing with a lock flag
     // Billing page itself shows the locked UI, so we only block other routes
     if (!loading && user && company.isLocked) {
       const path = window.location.pathname;
       if (path !== "/billing") router.replace("/billing");
     }
-  }, [loading, user, company.isLocked, company.id, role, router, isAccountManager]);
+  }, [loading, user, company.isLocked, company.id, role, router, isAccountManager, isPlatformAdmin]);
 
   if (loading) {
     return (

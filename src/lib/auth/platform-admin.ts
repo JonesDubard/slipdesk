@@ -1,6 +1,7 @@
 /** Platform-level Slipdesk admin (payment review, account lock, etc.). */
 export function isPlatformAdminRole(role: string | null | undefined): boolean {
-  return role === "admin" || role === "super_admin";
+  const normalized = String(role ?? "").trim().toLowerCase();
+  return normalized === "admin" || normalized === "super_admin";
 }
 
 /** Email that should always receive platform admin (from env). */
