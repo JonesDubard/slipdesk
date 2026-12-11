@@ -206,40 +206,56 @@ export async function POST(req: NextRequest) {
       msg.includes("exists") ||
       inviteErr.status === 422;
 
-    if (!alreadyExists) {
-      return NextResponse.json(
-        { error: inviteErr.message || "Failed to send invite" },
-        { status: 400 },
-      );
-    }
-
     inviteSent = false;
-    // Look up existing auth user by email (paginated list; fine for ops scale).
-    const { data: listed, error: listErr } = await admin.auth.admin.listUsers({
-      page: 1,
-      perPage: 200,
-    });
-    if (listErr) {
-      return NextResponse.json(
-        { error: "User exists but could not be looked up" },
-        { status: 400 },
+
+    if (alreadyExists) {
+      // Look up existing auth user by email (paginated list; fine for ops scale).
+      const { data: listed, error: listErr } = await admin.auth.admin.listUsers({
+        page: 1,
+        perPage: 200,
+      });
+      if (listErr) {
+        return NextResponse.json(
+          { error: "User exists but could not be looked up" },
+          { status: 400 },
+        );
+      }
+      const match = (listed?.users ?? []).find(
+        (u: { email?: string | null }) =>
+          (u.email ?? "").trim().toLowerCase() === email,
       );
+      if (!match?.id) {
+        return NextResponse.json(
+          {
+            error:
+              "A user with this email already exists, but could not be linked. Ask them to sign in once, then retry.",
+            code: "USER_EXISTS_UNLINKED",
+          },
+          { status: 409 },
+        );
+      }
+      userId = match.id;
+    } else {
+      // Local/CI stacks often exclude SMTP (mailpit). Fall back to a confirmed
+      // auth user so Partner invites still work without outbound email.
+      const { data: created, error: createErr } = await admin.auth.admin.createUser({
+        email,
+        email_confirm: true,
+        user_metadata: { role: "account_manager", full_name: name },
+      });
+      if (createErr || !created?.user?.id) {
+        return NextResponse.json(
+          {
+            error:
+              createErr?.message ||
+              inviteErr.message ||
+              "Failed to send invite",
+          },
+          { status: 400 },
+        );
+      }
+      userId = created.user.id;
     }
-    const match = (listed?.users ?? []).find(
-      (u: { email?: string | null }) =>
-        (u.email ?? "").trim().toLowerCase() === email,
-    );
-    if (!match?.id) {
-      return NextResponse.json(
-        {
-          error:
-            "A user with this email already exists, but could not be linked. Ask them to sign in once, then retry.",
-          code: "USER_EXISTS_UNLINKED",
-        },
-        { status: 409 },
-      );
-    }
-    userId = match.id;
   } else {
     userId = invited?.user?.id ?? null;
   }

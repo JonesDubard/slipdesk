@@ -33,8 +33,9 @@ test.describe("Admin CRM & manual payments", () => {
     await page.getByPlaceholder("Email").fill(inviteEmail);
     await page.getByRole("button", { name: "Send invite" }).click();
 
+    // Invite email may be skipped on CI (no SMTP) — API falls back to createUser.
     await expect(
-      page.getByText(/Invitation sent|Linked existing user/i),
+      page.getByText(/Invitation sent|Account Manager added|Linked existing user/i),
     ).toBeVisible({ timeout: 30_000 });
     await expect(
       page.locator("table").getByText(inviteEmail),
