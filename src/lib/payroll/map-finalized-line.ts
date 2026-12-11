@@ -31,5 +31,15 @@ export function mapFinalizedPayrollLine(
     branch: String(emp?.branch ?? ""),
     payDate: String(run.payDate ?? "").slice(0, 10),
     runType: String(run.runType ?? ""),
+    momoStatus: (line.momo_status as
+      | "pending"
+      | "processing"
+      | "successful"
+      | "failed"
+      | null
+      | undefined) ?? null,
+    momoError: line.momo_error != null ? String(line.momo_error) : null,
+    momoReferenceId:
+      line.momo_reference_id != null ? String(line.momo_reference_id) : null,
   };
 }

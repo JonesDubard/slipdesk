@@ -667,5 +667,15 @@ export function mapPayRunLineToPayslipInput(
     bankName: String(employee?.bank_name ?? ""),
     accountNumber: String(employee?.account_number ?? ""),
     mobileNumber: String(employee?.momo_number ?? ""),
+    momoStatus: (["pending", "processing", "successful", "failed"].includes(
+      String(lineRow.momo_status ?? ""),
+    )
+      ? (String(lineRow.momo_status) as PayRunLine["momoStatus"])
+      : undefined),
+    momoError: lineRow.momo_error != null ? String(lineRow.momo_error) : null,
+    momoReferenceId:
+      lineRow.momo_reference_id != null
+        ? String(lineRow.momo_reference_id)
+        : null,
   };
 }

@@ -372,6 +372,9 @@ describe("proxy does not rotate cookies on cookie-auth APIs", () => {
     expect(isCookieAuthApiPath("/api/demo/enter")).toBe(false);
     expect(isCookieAuthApiPath("/api/cron/expire")).toBe(false);
     expect(isCookieAuthApiPath("/api/faqs")).toBe(false);
+    expect(isCookieAuthApiPath("/api/payments/momo-webhook")).toBe(false);
+    expect(isCookieAuthApiPath("/api/webhooks/momo")).toBe(false);
+    expect(isCookieAuthApiPath("/api/webhooks/momo/simulate")).toBe(false);
     expect(shouldCreateSupabaseInProxy("/employees")).toBe(true);
   });
 });

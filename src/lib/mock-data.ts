@@ -108,6 +108,11 @@ export interface PayRunLine {
   /** MTN MoMo / Orange Money number (from Employee.momoNumber) */
   mobileNumber?:   string;
   mobileProvider?: string;
+
+  /** MTN MoMo API disbursement status (from pay_run_lines) */
+  momoStatus?:       "pending" | "processing" | "successful" | "failed";
+  momoError?:        string | null;
+  momoReferenceId?:  string | null;
 }
 
 // ─── PayRun ───────────────────────────────────────────────────────────────────

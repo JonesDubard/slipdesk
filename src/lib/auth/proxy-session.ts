@@ -60,6 +60,7 @@ export function isCookieAuthApiPath(pathname: string): boolean {
   if (pathname === "/api/demo/enter" || pathname === "/api/demo/session") return false;
   if (pathname === "/api/cron" || pathname.startsWith("/api/cron/")) return false;
   if (pathname.startsWith("/api/payments/momo-webhook")) return false;
+  if (pathname === "/api/webhooks/momo" || pathname.startsWith("/api/webhooks/momo/")) return false;
   if (pathname === "/api/faqs") return false;
   return true;
 }

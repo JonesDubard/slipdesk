@@ -778,6 +778,7 @@ export default function PayrollPage() {
   const [approvedByLabel, setApprovedByLabel] = useState<string | null>(null);
   const [exportingProvider, setExportingProvider] = useState<"mtn_momo" | "orange_money" | null>(null);
   const [disbursingMomo, setDisbursingMomo] = useState(false);
+  const [refreshingMomoStatus, setRefreshingMomoStatus] = useState(false);
   const [branchId, setBranchId] = useState<string | null>(null);
   const [branchName, setBranchName] = useState<string | null>(null);
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
@@ -1139,6 +1140,62 @@ export default function PayrollPage() {
       toast.error("Could not start MoMo disbursement.");
     } finally {
       setDisbursingMomo(false);
+    }
+  }
+
+  async function refreshMomoStatus() {
+    if (!payRunId) {
+      toast.error("Save the pay run before refreshing MoMo status.");
+      return;
+    }
+    setRefreshingMomoStatus(true);
+    try {
+      const res = await fetch(`/api/payroll/runs/${payRunId}/momo-status`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error || "Could not refresh MoMo status.");
+        return;
+      }
+      type StatusLine = {
+        id: string;
+        employeeId?: string | null;
+        momoStatus?: PayRunLine["momoStatus"] | null;
+        momoError?: string | null;
+        momoReferenceId?: string | null;
+      };
+      const apiLines = (Array.isArray(data.lines) ? data.lines : []) as StatusLine[];
+      const byId = new Map(apiLines.map((l) => [l.id, l]));
+      const byEmployeeId = new Map(
+        apiLines
+          .filter((l) => l.employeeId)
+          .map((l) => [String(l.employeeId), l]),
+      );
+      const updates = lines.flatMap((line) => {
+        const match =
+          byId.get(line.id) ??
+          (line.employeeId ? byEmployeeId.get(line.employeeId) : undefined);
+        if (!match) return [];
+        return [
+          {
+            id: line.id,
+            momoStatus: match.momoStatus ?? null,
+            momoError: match.momoError ?? null,
+            momoReferenceId: match.momoReferenceId ?? null,
+          },
+        ];
+      });
+      if (updates.length) {
+        dispatch({ type: "PATCH_MOMO", updates });
+      }
+      toast.success(
+        updates.length
+          ? `Updated MoMo status for ${updates.length} line${updates.length === 1 ? "" : "s"}.`
+          : "No MoMo status rows found for this run yet.",
+      );
+    } catch {
+      toast.error("Could not refresh MoMo status.");
+    } finally {
+      setRefreshingMomoStatus(false);
     }
   }
 
@@ -1697,6 +1754,86 @@ export default function PayrollPage() {
           return (
             <span style={{ display: "block", textAlign: "right", fontFamily: "'DM Mono',monospace", fontSize: 13, fontWeight: 800, color: "var(--primary)", fontVariantNumeric: "tabular-nums" }}>
               {c.row.original.calc ? `${sym}${c.row.original.calc.netPay.toFixed(2)}` : "—"}
+            </span>
+          );
+        },
+      }),
+      col.display({
+        id: "momo",
+        header: "MoMo",
+        size: 110,
+        cell: (c) => {
+          const line = c.row.original;
+          if (line.paymentMethod !== "mtn_momo") {
+            return <span style={{ color: "var(--muted-foreground)", fontSize: 11 }}>—</span>;
+          }
+          const st = line.momoStatus;
+          if (!st || st === "pending") {
+            return (
+              <span
+                style={{
+                  display: "inline-block",
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: "2px 8px",
+                  borderRadius: 8,
+                  background: "color-mix(in oklch, var(--muted) 55%, transparent)",
+                  color: "var(--muted-foreground)",
+                }}
+              >
+                Pending
+              </span>
+            );
+          }
+          if (st === "processing") {
+            return (
+              <span
+                style={{
+                  display: "inline-block",
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: "2px 8px",
+                  borderRadius: 8,
+                  background: "color-mix(in oklch, var(--warning) 22%, transparent)",
+                  color: "var(--warning)",
+                }}
+              >
+                Processing
+              </span>
+            );
+          }
+          if (st === "successful") {
+            return (
+              <span
+                style={{
+                  display: "inline-block",
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: "2px 8px",
+                  borderRadius: 8,
+                  background: "color-mix(in oklch, var(--primary) 22%, transparent)",
+                  color: "var(--primary)",
+                }}
+              >
+                Paid via MoMo
+              </span>
+            );
+          }
+          return (
+            <span
+              title={line.momoError || "Transfer failed"}
+              style={{
+                display: "inline-block",
+                fontSize: 10,
+                fontWeight: 700,
+                padding: "2px 8px",
+                borderRadius: 8,
+                background: "color-mix(in oklch, var(--destructive) 18%, transparent)",
+                color: "var(--destructive)",
+                cursor: line.momoError ? "help" : "default",
+              }}
+            >
+              Failed
             </span>
           );
         },
@@ -2767,6 +2904,40 @@ export default function PayrollPage() {
                   <Zap size={13} />
                 )}
                 {disbursingMomo ? "Queuing…" : "Disburse via MoMo API"}
+              </button>
+              <button
+                type="button"
+                disabled={!payRunId || refreshingMomoStatus || momoLineCounts.mtn === 0}
+                title={
+                  momoLineCounts.mtn === 0
+                    ? "No MTN MoMo recipients"
+                    : "Re-fetch MoMo transfer status from the database"
+                }
+                onClick={() => void refreshMomoStatus()}
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: 7,
+                  padding: "9px 16px", borderRadius: 999,
+                  cursor:
+                    !payRunId || refreshingMomoStatus || momoLineCounts.mtn === 0
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity:
+                    !payRunId || refreshingMomoStatus || momoLineCounts.mtn === 0
+                      ? 0.45
+                      : 1,
+                  background: "rgba(230,241,255,0.08)",
+                  color: "#E6F1FF",
+                  fontSize: 12,
+                  fontWeight: 800,
+                  border: "1px solid rgba(100,255,218,0.35)",
+                }}
+              >
+                {refreshingMomoStatus ? (
+                  <Loader size={13} style={{ animation: "spin 1s linear infinite" }} />
+                ) : (
+                  <RefreshCw size={13} />
+                )}
+                {refreshingMomoStatus ? "Refreshing…" : "Refresh Status"}
               </button>
             </div>
             <p style={{ margin: "12px 0 0", fontSize: 11.5, color: "rgba(230,241,255,0.62)", lineHeight: 1.4 }}>

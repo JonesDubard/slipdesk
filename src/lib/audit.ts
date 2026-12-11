@@ -25,6 +25,7 @@ export type AuditAction =
   | "payroll.release"
   | "payroll.paid"
   | "payroll.export_disbursement_csv"
+  | "payroll.momo_callback"
   | "report.export"
   | "user.login"
   | "employee.change_request"

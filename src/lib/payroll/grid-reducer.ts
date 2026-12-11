@@ -2,11 +2,19 @@ import { calculatePayroll } from "@/lib/slipdesk-payroll-engine";
 import type { PayRunLine } from "@/lib/mock-data";
 import { normalizeEmployeeNumber } from "@/lib/csv/match-employee";
 
+export type MomoStatusPatch = {
+  id: string;
+  momoStatus?: PayRunLine["momoStatus"] | null;
+  momoError?: string | null;
+  momoReferenceId?: string | null;
+};
+
 export type GridAction =
   | { type: "UPDATE_FIELD"; id: string; field: keyof PayRunLine; value: number }
   | { type: "IMPORT_ROWS"; rows: PayRunLine[] }
   | { type: "MERGE_ROWS"; rows: PayRunLine[] }
   | { type: "SET_ROWS"; rows: PayRunLine[] }
+  | { type: "PATCH_MOMO"; updates: MomoStatusPatch[] }
   | { type: "DELETE_ROW"; id: string }
   | { type: "CLEAR" };
 
@@ -60,6 +68,19 @@ export function gridReducer(state: PayRunLine[], action: GridAction): PayRunLine
     }
     case "SET_ROWS":
       return action.rows.map(recalcLine);
+    case "PATCH_MOMO": {
+      const byId = new Map(action.updates.map((u) => [u.id, u]));
+      return state.map((line) => {
+        const patch = byId.get(line.id);
+        if (!patch) return line;
+        return {
+          ...line,
+          momoStatus: patch.momoStatus ?? undefined,
+          momoError: patch.momoError ?? null,
+          momoReferenceId: patch.momoReferenceId ?? null,
+        };
+      });
+    }
     case "DELETE_ROW":
       return state.filter((l) => l.id !== action.id);
     case "CLEAR":

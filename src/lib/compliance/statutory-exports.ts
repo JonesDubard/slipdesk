@@ -115,6 +115,9 @@ export interface FinalizedPayrollLine {
   branch?: string;
   payDate?: string;
   runType?: string;
+  momoStatus?: "pending" | "processing" | "successful" | "failed" | null;
+  momoError?: string | null;
+  momoReferenceId?: string | null;
 }
 
 /** Snake_case fields read from a pay_run_lines row (partial rows allowed). */
